@@ -129,3 +129,30 @@ docker compose -f docker-compose.prod.yml down
 # Backup PostgreSQL Database
 docker exec -t vltd-postgres pg_dump -U postgres vltd_fleet > backup_$(date +%F).sql
 ```
+
+---
+
+## 💾 7. Mounting InfluxDB 2.7 on Dedicated AWS EBS Volume
+
+To decouple heavy GPS telemetry write IOPS from your root volume:
+1. **Create & Attach gp3 EBS Volume** in AWS Console (same AZ as EC2 instance, attached as `/dev/sdf`).
+2. **Format & Mount on Ubuntu:**
+   ```bash
+   lsblk
+   sudo mkfs -t ext4 /dev/nvme1n1
+   sudo mkdir -p /mnt/influxdb-data
+   sudo mount /dev/nvme1n1 /mnt/influxdb-data
+   BLK_UUID=$(sudo blkid -s UUID -o value /dev/nvme1n1)
+   echo "UUID=${BLK_UUID} /mnt/influxdb-data ext4 defaults,nofail 0 2" | sudo tee -a /etc/fstab
+   sudo chown -R 1000:1000 /mnt/influxdb-data
+   sudo chmod -R 775 /mnt/influxdb-data
+   ```
+3. **Configure `.env`**:
+   ```bash
+   echo "INFLUXDB_DATA_DIR=/mnt/influxdb-data" >> .env
+   ```
+4. **Restart InfluxDB:**
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d influxdb vltd-gateway
+   ```
+*(Detailed walkthrough available in [UBUNTU_DEPLOYMENT_GUIDE.md](docs/UBUNTU_DEPLOYMENT_GUIDE.md)).*

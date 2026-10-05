@@ -86,6 +86,8 @@ INFLUX_PASSWORD=${RANDOM_DB_PASS}
 INFLUX_ORG=vltd_org
 INFLUX_BUCKET=vltd_telemetry
 INFLUX_TOKEN=${RANDOM_INFLUX_TOKEN}
+# Dedicated AWS EBS Volume mount directory (optional)
+# INFLUXDB_DATA_DIR=/mnt/influxdb-data
 
 JWT_SECRET=${RANDOM_JWT_SECRET}
 RAZORPAY_KEY_ID=rzp_test_VLTDCommand2026
@@ -97,6 +99,16 @@ EOF
     echo -e "${GREEN}>> .env created with secure randomly generated credentials.${NC}"
 else
     echo -e "${GREEN}>> Existing .env found, preserving configuration.${NC}"
+fi
+
+# Ensure EBS mount permissions if configured
+if [ -f .env ]; then
+    EBS_DIR=$(grep -E '^INFLUXDB_DATA_DIR=' .env | cut -d '=' -f2 | tr -d '"' | tr -d "'" || true)
+    if [ -n "$EBS_DIR" ] && [ -d "$EBS_DIR" ]; then
+        echo ">> Setting InfluxDB ownership (1000:1000) on EBS volume ($EBS_DIR)..."
+        chown -R 1000:1000 "$EBS_DIR" || true
+        chmod -R 775 "$EBS_DIR" || true
+    fi
 fi
 
 # 4. Configure Firewall (UFW)

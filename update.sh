@@ -23,6 +23,17 @@ fi
 
 # 2. Rebuild and restart containers
 echo ">> Rebuilding modified containers and applying updates..."
+
+# Ensure EBS mount permissions if configured
+if [ -f .env ]; then
+    EBS_DIR=$(grep -E '^INFLUXDB_DATA_DIR=' .env | cut -d '=' -f2 | tr -d '"' | tr -d "'" || true)
+    if [ -n "$EBS_DIR" ] && [ -d "$EBS_DIR" ]; then
+        echo ">> Verifying InfluxDB ownership (1000:1000) on EBS volume ($EBS_DIR)..."
+        chown -R 1000:1000 "$EBS_DIR" || true
+        chmod -R 775 "$EBS_DIR" || true
+    fi
+fi
+
 docker compose -f docker-compose.prod.yml up -d --build
 
 # 3. Check container status

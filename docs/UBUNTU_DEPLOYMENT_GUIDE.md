@@ -153,3 +153,93 @@ docker compose -f docker-compose.prod.yml down
 # Backup PostgreSQL Database
 docker exec -t vltd-postgres pg_dump -U postgres vltd_fleet > backup_$(date +%F).sql
 ```
+
+---
+
+## 💾 9. Shifting InfluxDB 2.7 to a Dedicated AWS EBS Volume
+
+In production AIS-140 telematics, placing InfluxDB's time-series directory on a dedicated AWS EBS volume (e.g. `gp3`, 50 GB – 500 GB) is **highly recommended**:
+- **IOPS Isolation:** High-frequency GPS packet writes won't starve the root OS disk or PostgreSQL.
+- **Elastic Resizing:** Seamlessly increase disk size from the AWS console as historical waypoint volume grows, without rebuilding the instance.
+- **Snapshot Backups:** Take independent, point-in-time EBS snapshots of GPS history for disaster recovery.
+
+### Step 1: Create and Attach EBS Volume in AWS EC2 Console
+1. Go to **AWS EC2 Console > Elastic Block Store > Volumes > Create Volume**.
+2. Select **General Purpose SSD (gp3)** (e.g., Size: `50 GiB`, IOPS: `3000`, Throughput: `125 MB/s`).
+3. **Important:** Select the **exact same Availability Zone** as your EC2 instance (e.g., `ap-south-1a`).
+4. Click **Create Volume**, right-click the volume, select **Attach Volume**, and pick your FleetCommand EC2 instance (Device name: `/dev/sdf` or `/dev/xvdf`).
+
+### Step 2: Format & Mount the Volume on Ubuntu
+
+SSH into your Ubuntu EC2 instance:
+
+```bash
+# 1. Identify the new volume disk name (usually /dev/nvme1n1 or /dev/xvdf)
+lsblk
+
+# 2. Check if the disk has a filesystem (should output: "data")
+sudo file -s /dev/nvme1n1
+
+# 3. Format with ext4 filesystem (ONLY run if it's a new, unformatted volume!)
+sudo mkfs -t ext4 /dev/nvme1n1
+
+# 4. Create the mount directory
+sudo mkdir -p /mnt/influxdb-data
+
+# 5. Mount the volume
+sudo mount /dev/nvme1n1 /mnt/influxdb-data
+
+# 6. Make the mount permanent across server reboots (/etc/fstab)
+BLK_UUID=$(sudo blkid -s UUID -o value /dev/nvme1n1)
+echo "UUID=${BLK_UUID} /mnt/influxdb-data ext4 defaults,nofail 0 2" | sudo tee -a /etc/fstab
+
+# 7. Test fstab without rebooting
+sudo mount -a
+df -h /mnt/influxdb-data
+```
+
+### Step 3: Set Required Linux Permissions for Docker InfluxDB
+The official `influxdb:2.7-alpine` Docker container runs as non-root user UID `1000`. Set directory ownership:
+
+```bash
+sudo chown -R 1000:1000 /mnt/influxdb-data
+sudo chmod -R 775 /mnt/influxdb-data
+```
+
+### Step 4: (Optional) Migrate Existing Telemetry Data
+If you already had InfluxDB running with data in the default Docker volume and want to copy it to the EBS volume:
+
+```bash
+# Stop InfluxDB container
+docker compose -f docker-compose.prod.yml stop influxdb
+
+# Copy existing volume data to EBS mount
+docker run --rm \
+  -v vltd-fleet-command_influxdb_data:/from \
+  -v /mnt/influxdb-data:/to \
+  alpine cp -av /from/. /to/
+
+# Re-verify permissions
+sudo chown -R 1000:1000 /mnt/influxdb-data
+```
+
+### Step 5: Configure `.env` & Restart InfluxDB
+
+Edit `.env` inside your `vltd-fleet-command` directory:
+
+```bash
+# Add or uncomment this line in .env:
+INFLUXDB_DATA_DIR=/mnt/influxdb-data
+```
+
+Then restart InfluxDB with:
+
+```bash
+docker compose -f docker-compose.prod.yml up -d influxdb vltd-gateway
+```
+
+Verify that InfluxDB is writing to the EBS disk:
+```bash
+ls -la /mnt/influxdb-data
+docker compose -f docker-compose.prod.yml ps influxdb
+```
