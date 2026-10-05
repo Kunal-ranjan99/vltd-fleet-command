@@ -1,9 +1,27 @@
 use crate::parser::ParsedPacket;
 use redis::AsyncCommands;
+use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tracing::{debug, warn};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TcpPacketRecord {
+    pub id: String,
+    pub timestamp: String,
+    pub remote_addr: String,
+    pub imei: String,
+    pub packet_type: String,
+    pub raw: String,
+    pub speed_kph: Option<f64>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    pub heading_deg: Option<f64>,
+    pub ignition: Option<bool>,
+    pub battery_voltage: Option<f64>,
+    pub valid: bool,
+}
 
 pub struct StorageManager {
     redis_client: redis::Client,
@@ -49,15 +67,66 @@ impl StorageManager {
         self.redis_client.get_multiplexed_async_connection().await
     }
 
+    /// Records into the rolling 10-record in-memory buffer (Zero disk logging)
+    pub async fn record_recent_packet(&self, record: &TcpPacketRecord) {
+        if let Ok(mut con) = self.get_redis_conn().await {
+            if let Ok(json_str) = serde_json::to_string(record) {
+                let _: Result<(), _> = con.lpush("vltd:recent_tcp_packets", json_str).await;
+                // Strictly cap to 10 records so Redis memory and disk logs never grow!
+                let _: Result<(), _> = con.ltrim("vltd:recent_tcp_packets", 0, 9).await;
+            }
+        }
+    }
+
+    /// Records an unrecognized or raw TCP packet so technicians can inspect connection attempts
+    pub async fn record_raw_unparsed(&self, raw: &str, remote_addr: &str) {
+        let now_millis = chrono::Utc::now().timestamp_millis();
+        let record = TcpPacketRecord {
+            id: format!("pkt_{}", now_millis),
+            timestamp: chrono::Utc::now().to_rfc3339(),
+            remote_addr: remote_addr.to_string(),
+            imei: "UNKNOWN".to_string(),
+            packet_type: "RAW".to_string(),
+            raw: raw.to_string(),
+            speed_kph: None,
+            latitude: None,
+            longitude: None,
+            heading_deg: None,
+            ignition: None,
+            battery_voltage: None,
+            valid: false,
+        };
+        self.record_recent_packet(&record).await;
+    }
+
     /// Process and store incoming packet packet-wise in Redis & stream to InfluxDB
-    pub async fn store_packet(&self, packet: &ParsedPacket) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    pub async fn store_packet(&self, packet: &ParsedPacket, remote_addr: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         self.packets_ingested.fetch_add(1, Ordering::Relaxed);
 
         let type_lower = packet.packet_type.to_lowercase();
         let imei = &packet.imei;
         let raw = &packet.raw;
 
-        // 1. Redis Persistence
+        // 1. Record into recent 10-packet rolling stream
+        let now_millis = chrono::Utc::now().timestamp_millis();
+        let record = TcpPacketRecord {
+            id: format!("pkt_{}", now_millis),
+            timestamp: chrono::Utc::now().to_rfc3339(),
+            remote_addr: remote_addr.to_string(),
+            imei: packet.imei.clone(),
+            packet_type: packet.packet_type.clone(),
+            raw: packet.raw.clone(),
+            speed_kph: packet.speed_kph,
+            latitude: packet.latitude,
+            longitude: packet.longitude,
+            heading_deg: packet.heading_deg,
+            ignition: packet.ignition,
+            battery_voltage: packet.battery_voltage,
+            valid: true,
+        };
+        self.record_recent_packet(&record).await;
+
+        // 2. Redis Persistence
         if let Ok(mut con) = self.get_redis_conn().await {
             // A. Packet-wise latest packet
             let packet_type_key = format!("packet:{}:{}", type_lower, imei);
@@ -84,15 +153,15 @@ impl StorageManager {
             let last_seen_key = format!("device:{}:last_seen", imei);
             let _: Result<(), _> = con.set(&last_seen_key, &packet.timestamp_iso).await;
 
-            // G. Packet-wise history list (capped to 500 items)
+            // G. Packet-wise history list (strictly capped to 10 items to prevent log growth)
             let history_type_key = format!("history:{}:{}", type_lower, imei);
             let _: Result<(), _> = con.lpush(&history_type_key, raw).await;
-            let _: Result<(), _> = con.ltrim(&history_type_key, 0, 499).await;
+            let _: Result<(), _> = con.ltrim(&history_type_key, 0, 9).await;
 
-            // H. Overall history list
+            // H. Overall history list (strictly capped to 10 items to prevent log growth)
             let history_latest_key = format!("history:latest:{}", imei);
             let _: Result<(), _> = con.lpush(&history_latest_key, raw).await;
-            let _: Result<(), _> = con.ltrim(&history_latest_key, 0, 499).await;
+            let _: Result<(), _> = con.ltrim(&history_latest_key, 0, 9).await;
 
             // I. Parsed Telemetry JSON state
             if let Ok(telemetry_json) = serde_json::to_string(packet) {
@@ -112,7 +181,7 @@ impl StorageManager {
             warn!("Failed to obtain Redis connection for packet storage");
         }
 
-        // 2. InfluxDB v2 Line Protocol Streaming (Non-blocking, failure tolerant)
+        // 3. InfluxDB v2 Line Protocol Streaming (Non-blocking, failure tolerant)
         if self.influx_enabled {
             let influx_client = self.influx_client.clone();
             let influx_url = self.influx_url.clone();

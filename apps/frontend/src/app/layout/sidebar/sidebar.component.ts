@@ -84,6 +84,17 @@ import { LayoutService } from '../../core/services/layout.service';
         </a>
 
         <a
+          routerLink="/tcp-stream"
+          (click)="layoutService.closeMobileSidebar()"
+          routerLinkActive="bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 font-semibold border-r-2 border-indigo-600 dark:border-indigo-500"
+          class="flex items-center px-3 py-2 rounded-lg text-xs hover:bg-slate-100 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors group"
+        >
+          <span class="mr-3 text-base">⚡</span>
+          <span class="flex-1 font-medium">Live TCP Stream</span>
+          <span class="px-1.5 py-0.2 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/60 rounded text-[10px] font-mono font-bold">5001</span>
+        </a>
+
+        <a
           routerLink="/inventory"
           (click)="layoutService.closeMobileSidebar()"
           routerLinkActive="bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 font-semibold border-r-2 border-indigo-600 dark:border-indigo-500"
@@ -91,7 +102,6 @@ import { LayoutService } from '../../core/services/layout.service';
         >
           <span class="mr-3 text-base">📦</span>
           <span class="flex-1 font-medium">Device Inventory</span>
-          <span class="px-1.5 py-0.2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded font-mono text-[10px]">1,000</span>
         </a>
 
         <a
@@ -189,22 +199,22 @@ import { LayoutService } from '../../core/services/layout.service';
         </a>
       </div>
 
-      <!-- Live Mesh Telemetry Status Widget -->
+      <!-- Live System Status Widget -->
       <div class="p-3 border-t border-slate-200/90 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-800/20">
         <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-1.5 shadow-xs">
           <div class="flex items-center justify-between text-[11px]">
             <span class="text-slate-500 dark:text-slate-400 flex items-center gap-1.5 font-mono">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-              Redis Whitelist
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              Rust TCP Stream
             </span>
-            <span class="text-emerald-600 dark:text-emerald-400 font-mono font-semibold">851 Active</span>
+            <span class="text-emerald-600 dark:text-emerald-400 font-mono font-semibold">Port 5001</span>
           </div>
           <div class="flex items-center justify-between text-[11px]">
             <span class="text-slate-500 dark:text-slate-400 flex items-center gap-1.5 font-mono">
               <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
-              Live Telemetry
+              Log Protection
             </span>
-            <span class="text-indigo-600 dark:text-indigo-400 font-mono font-semibold">200 Units</span>
+            <span class="text-indigo-600 dark:text-indigo-400 font-mono font-semibold">10-Item Cap</span>
           </div>
         </div>
       </div>

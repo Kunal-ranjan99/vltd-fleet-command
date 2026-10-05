@@ -6,11 +6,12 @@ use api::create_router;
 use parser::{parse_packet, try_hex_to_string};
 use storage::StorageManager;
 use std::env;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 const DEFAULT_TCP_PORT: u16 = 5001;
@@ -19,11 +20,11 @@ const DEFAULT_IDLE_TIMEOUT_SECS: u64 = 90;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    // Initialize structured logging
+    // Initialize structured logging (defaulting to warn to preserve server disk space)
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "vltd_gateway=info,tower_http=info".into()),
+                .unwrap_or_else(|_| "vltd_gateway=warn,tower_http=warn".into()),
         )
         .with(tracing_subscriber::fmt::layer())
         .init();
@@ -93,8 +94,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             Ok((socket, remote_addr)) => {
                 let storage_clone = storage.clone();
                 tokio::spawn(async move {
-                    if let Err(e) = handle_connection(socket, storage_clone, idle_duration).await {
-                        warn!("Connection from {} terminated: {}", remote_addr, e);
+                    if let Err(e) = handle_connection(socket, storage_clone, idle_duration, remote_addr).await {
+                        debug!("Connection from {} closed: {}", remote_addr, e);
                     }
                 });
             }
@@ -109,7 +110,9 @@ async fn handle_connection(
     mut socket: TcpStream,
     storage: Arc<StorageManager>,
     idle_timeout: Duration,
+    remote_addr: SocketAddr,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let remote_str = remote_addr.to_string();
     let (reader, mut writer) = socket.split();
     let mut buf_reader = BufReader::new(reader);
     let mut line_buf = String::new();
@@ -136,16 +139,14 @@ async fn handle_connection(
                     let reconstituted = format!("${}", raw_packet_segment.trim());
 
                     if let Some(parsed) = parse_packet(&reconstituted) {
-                        info!(
+                        debug!(
                             imei = %parsed.imei,
                             packet_type = %parsed.packet_type,
-                            mode = ?parsed.packet_mode,
-                            speed = ?parsed.speed_kph,
-                            "Accepted & processed packet"
+                            "Accepted AIS-140 packet"
                         );
 
-                        // Persist packet-wise in Redis & stream to InfluxDB
-                        let _ = storage.store_packet(&parsed).await;
+                        // Persist packet-wise in Redis & stream to InfluxDB & record in 10-packet rolling stream
+                        let _ = storage.store_packet(&parsed, &remote_str).await;
 
                         // Send appropriate ACK response back to tracker
                         let ack = match parsed.packet_type.as_str() {
@@ -156,7 +157,9 @@ async fn handle_connection(
                         };
                         let _ = writer.write_all(ack).await;
                     } else {
-                        warn!(raw = %reconstituted, "Unrecognized packet format dropped");
+                        // Capture unrecognized frames so technicians can inspect connection attempts
+                        storage.record_raw_unparsed(&reconstituted, &remote_str).await;
+                        debug!(raw = %reconstituted, "Unrecognized packet format captured as raw");
                     }
                 }
             }
@@ -164,7 +167,7 @@ async fn handle_connection(
                 return Err(Box::new(e));
             }
             Err(_) => {
-                warn!("Device connection timed out after {}s of inactivity", idle_timeout.as_secs());
+                debug!("Device connection timed out after {}s of inactivity", idle_timeout.as_secs());
                 let _ = writer.write_all(b"$ERROR,TIMEOUT#\n").await;
                 break;
             }

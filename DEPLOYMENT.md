@@ -156,3 +156,16 @@ To decouple heavy GPS telemetry write IOPS from your root volume:
    docker compose -f docker-compose.prod.yml up -d influxdb vltd-gateway
    ```
 *(Detailed walkthrough available in [UBUNTU_DEPLOYMENT_GUIDE.md](docs/UBUNTU_DEPLOYMENT_GUIDE.md)).*
+
+---
+
+## ⚡ 8. Live TCP Hardware Stream Monitor & Server Disk Protection
+
+### Live Incoming TCP Packet Inspection:
+1. Navigate to **Live TCP Stream** (`/tcp-stream`) in the FleetCommand dashboard.
+2. The page monitors incoming GPS tracker packets on TCP port **5001** in real time (auto-refreshing every 2s).
+3. Displays the **latest 10 records** with timestamps, remote client IP:port, parsed telemetry (speed, lat, lon), and the exact raw AIS-140 string.
+
+### Server Disk Protection (Zero-Disk Logging):
+- **10-Record Rolling Queue:** Raw packets are stored exclusively in an in-memory Redis ring buffer capped at 10 items (`LTRIM vltd:recent_tcp_packets 0 9`). No raw packet files are written to disk.
+- **Docker Log Rotation:** All containers in `docker-compose.prod.yml` enforce `max-size: 10m` and `max-file: 2`, guaranteeing Docker logs will never exceed 20 MB per container or exhaust server disk space.

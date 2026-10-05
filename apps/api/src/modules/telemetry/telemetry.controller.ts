@@ -65,6 +65,21 @@ export class TelemetryController {
     return this.telemetryService.getDevicePacketHistory(imei, packetType, limitNum);
   }
 
+  // Live TCP incoming stream (strictly latest 10 records, zero disk logging)
+  @Public()
+  @Get('tcp-stream')
+  getTcpStream(@Query('limit') limit?: string) {
+    const limitNum = limit ? parseInt(limit, 10) : 10;
+    return this.telemetryService.getRecentTcpPackets(limitNum);
+  }
+
+  // Inject sample AIS-140 packet for live connection verification
+  @Public()
+  @Post('tcp-stream/test-packet')
+  sendTestTcpPacket(@Body() body: { packet?: string }) {
+    return this.telemetryService.injectTestPacket(body?.packet);
+  }
+
   // Benchmark endpoint
   @Get('benchmark-10k')
   get10kBenchmark() {

@@ -3,7 +3,7 @@ use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
     response::IntoResponse,
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
 use redis::AsyncCommands;
@@ -58,6 +58,8 @@ pub fn create_router(storage: Arc<StorageManager>) -> Router {
     Router::new()
         .route("/health", get(health_handler))
         .route("/stats", get(stats_handler))
+        .route("/recent-packets", get(recent_packets_handler))
+        .route("/inject-packet", post(inject_packet_handler))
         .route("/devices", get(devices_list_handler))
         .route("/devices/latest", get(devices_latest_handler))
         .route("/devices/:imei", get(device_detail_handler))
@@ -328,4 +330,61 @@ async fn influx_history_handler(
         "records": redis_history,
     }))
     .into_response()
+}
+
+#[derive(Deserialize)]
+pub struct InjectPacketRequest {
+    pub raw: String,
+    pub remote_addr: Option<String>,
+}
+
+async fn recent_packets_handler(State(storage): State<Arc<StorageManager>>) -> impl IntoResponse {
+    let mut con = match storage.get_redis_conn().await {
+        Ok(c) => c,
+        Err(e) => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({ "error": format!("Redis error: {}", e), "packets": [] })),
+            )
+                .into_response();
+        }
+    };
+
+    let raw_list: Vec<String> = con.lrange("vltd:recent_tcp_packets", 0, 9).await.unwrap_or_default();
+    let records: Vec<serde_json::Value> = raw_list
+        .into_iter()
+        .filter_map(|s| serde_json::from_str(&s).ok())
+        .collect();
+
+    Json(serde_json::json!({
+        "count": records.len(),
+        "limit": 10,
+        "packets": records,
+        "timestamp": chrono::Utc::now().to_rfc3339()
+    }))
+    .into_response()
+}
+
+async fn inject_packet_handler(
+    State(storage): State<Arc<StorageManager>>,
+    Json(payload): Json<InjectPacketRequest>,
+) -> impl IntoResponse {
+    let remote = payload.remote_addr.unwrap_or_else(|| "127.0.0.1:INJECTED".to_string());
+    if let Some(parsed) = crate::parser::parse_packet(&payload.raw) {
+        let _ = storage.store_packet(&parsed, &remote).await;
+        Json(serde_json::json!({
+            "status": "success",
+            "message": "Packet parsed and stored in rolling stream",
+            "packet": parsed,
+        }))
+        .into_response()
+    } else {
+        storage.record_raw_unparsed(&payload.raw, &remote).await;
+        Json(serde_json::json!({
+            "status": "recorded_raw",
+            "message": "Packet not standard AIS-140, recorded as raw frame",
+            "raw": payload.raw,
+        }))
+        .into_response()
+    }
 }

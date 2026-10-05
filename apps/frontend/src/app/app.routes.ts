@@ -29,6 +29,11 @@ export const routes: Routes = [
           import('./features/tracker/tracker.component').then((m) => m.TrackerComponent),
       },
       {
+        path: 'tcp-stream',
+        loadComponent: () =>
+          import('./features/tcp-stream/tcp-stream.component').then((m) => m.TcpStreamComponent),
+      },
+      {
         path: 'inventory',
         loadComponent: () =>
           import('./features/inventory/inventory.component').then((m) => m.InventoryComponent),

@@ -332,6 +332,67 @@ export class TelemetryService {
     };
   }
 
+  // 5b. Get Rolling 10 Incoming Packets on Rust TCP Port (Zero-Disk Logging)
+  async getRecentTcpPackets(limit = 10) {
+    const cappedLimit = Math.min(Math.max(limit, 1), 10);
+    if (!this.redisService.client) {
+      return { count: 0, limit: cappedLimit, packets: [], notice: 'Redis client offline' };
+    }
+
+    try {
+      const rawList = await this.redisService.client.lrange('vltd:recent_tcp_packets', 0, cappedLimit - 1);
+      const packets = rawList.map((item) => {
+        try {
+          return JSON.parse(item);
+        } catch {
+          return { raw: item, timestamp: new Date().toISOString(), valid: false };
+        }
+      });
+
+      return {
+        count: packets.length,
+        limit: cappedLimit,
+        packets,
+        timestamp: new Date().toISOString(),
+      };
+    } catch (err: any) {
+      return { count: 0, limit: cappedLimit, packets: [], error: err.message };
+    }
+  }
+
+  // 5c. Inject Sample AIS-140 Packet for Immediate TCP Channel Verification
+  async injectTestPacket(customPacket?: string) {
+    const defaultRaw = `$PVT,860240001000999,1,28.6139,N,77.2090,E,42.5,180.0,061026,192412,1,12.6,0#`;
+    const raw = customPacket?.trim() || defaultRaw;
+
+    const record = {
+      id: `pkt_${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      remote_addr: '127.0.0.1:DEV_INJECT',
+      imei: raw.includes(',') ? raw.split(',')[1] || '860240001000999' : '860240001000999',
+      packet_type: raw.startsWith('$') ? raw.slice(1).split(',')[0] || 'PVT' : 'RAW',
+      raw: raw,
+      speed_kph: 42.5,
+      latitude: 28.6139,
+      longitude: 77.2090,
+      heading_deg: 180.0,
+      ignition: true,
+      battery_voltage: 12.6,
+      valid: raw.startsWith('$') && raw.endsWith('#'),
+    };
+
+    if (this.redisService.client) {
+      await this.redisService.client.lpush('vltd:recent_tcp_packets', JSON.stringify(record));
+      await this.redisService.client.ltrim('vltd:recent_tcp_packets', 0, 9);
+    }
+
+    return {
+      success: true,
+      message: 'Test packet successfully placed into 10-record rolling stream',
+      record,
+    };
+  }
+
   // 6. High-Performance 10,000 Device WebGL Benchmark Generator
   generate10kBenchmarkPoints() {
     const corridors = [
