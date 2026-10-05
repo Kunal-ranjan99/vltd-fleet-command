@@ -1,0 +1,163 @@
+version: '3.8'
+
+services:
+  # 1. PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: vltd-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgrespassword}
+      POSTGRES_DB: ${POSTGRES_DB:-vltd_fleet}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-vltd_fleet}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - vltd-net
+
+  # 2. Redis In-Memory Cache & Pub/Sub
+  redis:
+    image: redis:7-alpine
+    container_name: vltd-redis
+    restart: always
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - vltd-net
+
+  # 3. InfluxDB Time-Series Telemetry Store
+  influxdb:
+    image: influxdb:2.7-alpine
+    container_name: vltd-influxdb
+    restart: always
+    ports:
+      - "8086:8086"
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=${INFLUX_USER:-vltd_admin}
+      - DOCKER_INFLUXDB_INIT_PASSWORD=${INFLUX_PASSWORD:-vltdpassword123}
+      - DOCKER_INFLUXDB_INIT_ORG=${INFLUX_ORG:-vltd_org}
+      - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUX_BUCKET:-vltd_telemetry}
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUX_TOKEN:-my-super-secret-auth-token}
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - vltd-net
+
+  # 4. High-Performance Rust AIS-140 TCP Gateway
+  vltd-gateway:
+    build:
+      context: ./apps/vltd-gateway
+      dockerfile: Dockerfile
+    image: vltd-gateway:latest
+    container_name: vltd-gateway
+    restart: always
+    ports:
+      - "5001:5001"   # AIS-140 / VLTD GPS Hardware TCP Ingestion
+      - "8080:8080"   # Axum High-Speed HTTP REST API
+    environment:
+      - TCP_PORT=5001
+      - HTTP_PORT=8080
+      - REDIS_URL=redis://redis:6379
+      - INFLUXDB_URL=http://influxdb:8086
+      - INFLUXDB_TOKEN=${INFLUX_TOKEN:-my-super-secret-auth-token}
+      - INFLUXDB_ORG=${INFLUX_ORG:-vltd_org}
+      - INFLUXDB_BUCKET=${INFLUX_BUCKET:-vltd_telemetry}
+      - IDLE_TIMEOUT_SECS=90
+      - RUST_LOG=vltd_gateway=info,tower_http=info
+    depends_on:
+      redis:
+        condition: service_healthy
+      influxdb:
+        condition: service_started
+    networks:
+      - vltd-net
+
+  # 5. NestJS Enterprise Backend API
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    image: vltd-api:latest
+    container_name: vltd-api
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgrespassword}@postgres:5432/${POSTGRES_DB:-vltd_fleet}?schema=public
+      - REDIS_URL=redis://redis:6379
+      - RUST_GATEWAY_URL=http://vltd-gateway:8080
+      - JWT_SECRET=${JWT_SECRET:-super-secret-vltd-jwt-key-2026-production-grade}
+      - RAZORPAY_KEY_ID=${RAZORPAY_KEY_ID:-rzp_test_VLTDCommand2026}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - vltd-net
+
+  # 6. Angular 19 SPA & Nginx Reverse Proxy
+  frontend:
+    build:
+      context: .
+      dockerfile: apps/frontend/Dockerfile
+    image: vltd-frontend:latest
+    container_name: vltd-frontend
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - api
+    networks:
+      - vltd-net
+
+  # 7. Optional Synthetic Telemetry Simulator
+  simulator:
+    build:
+      context: .
+      dockerfile: apps/simulator/Dockerfile
+    image: vltd-simulator:latest
+    container_name: vltd-simulator
+    restart: unless-stopped
+    profiles:
+      - simulator
+    environment:
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - redis
+      - vltd-gateway
+    networks:
+      - vltd-net
+
+networks:
+  vltd-net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  influxdb_data:

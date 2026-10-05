@@ -1,0 +1,419 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900 dark:bg-[#0b0f19] dark:text-slate-100 antialiased font-sans min-h-screen selection:bg-indigo-500/20 selection:text-indigo-600 dark:selection:text-indigo-400 transition-colors duration-150;
+  }
+}
+
+/* Custom adaptive scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+/* Leaflet map styles */
+.leaflet-container {
+  font-family: inherit;
+  background-color: #f1f5f9 !important;
+}
+.dark .leaflet-container {
+  background-color: #0b0f19 !important;
+}
+
+/* Reusable Glass & Card Panels */
+.glass-panel {
+  @apply bg-white dark:bg-[#111827] border border-slate-200/90 dark:border-slate-800/80 shadow-xs;
+}
+
+.glass-panel-hover {
+  @apply transition-all duration-200 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md;
+}
+
+/* Backward-compatible Enterprise Semantic Color Bridges */
+.bg-base-100 { @apply bg-white dark:bg-[#111827]; }
+.bg-base-200 { @apply bg-slate-50 dark:bg-[#0b0f19]; }
+.bg-base-300 { @apply bg-slate-100 dark:bg-slate-800; }
+.text-base-content { @apply text-slate-900 dark:text-slate-100; }
+.border-base-300 { @apply border-slate-200/90 dark:border-slate-800/80; }
+
+.bg-primary { @apply bg-indigo-600 dark:bg-indigo-500 text-white; }
+.text-primary { @apply text-indigo-600 dark:text-indigo-400; }
+.bg-secondary { @apply bg-sky-600 dark:bg-sky-500 text-white; }
+.text-secondary { @apply text-sky-600 dark:text-sky-400; }
+.bg-accent { @apply bg-emerald-600 dark:bg-emerald-500 text-white; }
+.text-accent { @apply text-emerald-600 dark:text-emerald-400; }
+.bg-success { @apply bg-emerald-600 dark:bg-emerald-500 text-white; }
+.text-success { @apply text-emerald-600 dark:text-emerald-400; }
+.bg-warning { @apply bg-amber-500 dark:bg-amber-400 text-slate-950; }
+.text-warning { @apply text-amber-600 dark:text-amber-400; }
+.bg-error { @apply bg-rose-600 dark:bg-rose-500 text-white; }
+.text-error { @apply text-rose-600 dark:text-rose-400; }
+
+/* Buttons */
+.btn {
+  @apply inline-flex items-center justify-center font-medium rounded-lg transition-all focus:outline-none disabled:opacity-50 disabled:pointer-events-none cursor-pointer select-none gap-1.5 px-3 py-1.5 text-xs;
+}
+.btn-primary {
+  @apply bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs dark:bg-indigo-600 dark:hover:bg-indigo-500 border border-transparent;
+}
+.btn-secondary {
+  @apply bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 border border-transparent;
+}
+.btn-outline {
+  @apply border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800/40 dark:hover:bg-slate-800 dark:text-slate-300;
+}
+.btn-ghost {
+  @apply text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/60 border border-transparent;
+}
+.btn-success {
+  @apply bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs border border-transparent;
+}
+.btn-danger, .btn-error {
+  @apply bg-rose-600 hover:bg-rose-700 text-white shadow-xs border border-transparent;
+}
+.btn-warning {
+  @apply bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold shadow-xs border border-transparent;
+}
+.btn-info {
+  @apply bg-sky-600 hover:bg-sky-700 text-white shadow-xs border border-transparent;
+}
+.btn-sm {
+  @apply px-2.5 py-1 text-xs;
+}
+.btn-xs {
+  @apply px-2 py-0.5 text-[11px] leading-tight;
+}
+.btn-circle {
+  @apply rounded-full p-2;
+}
+
+/* Badges */
+.badge {
+  @apply inline-flex items-center gap-1 font-medium rounded-full px-2 py-0.5 text-[11px] border tracking-tight;
+}
+.badge-xs {
+  @apply px-1.5 py-0 text-[10px] leading-tight font-medium;
+}
+.badge-sm {
+  @apply px-2 py-0.5 text-[11px];
+}
+.badge-primary {
+  @apply bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-950/50 dark:text-indigo-400 dark:border-indigo-800/50;
+}
+.badge-success {
+  @apply bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-400 dark:border-emerald-800/50;
+}
+.badge-warning {
+  @apply bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-400 dark:border-amber-800/50;
+}
+.badge-error {
+  @apply bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-400 dark:border-rose-800/50;
+}
+.badge-info {
+  @apply bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950/50 dark:text-sky-400 dark:border-sky-800/50;
+}
+.badge-neutral {
+  @apply bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700;
+}
+.badge-ghost {
+  @apply bg-transparent text-slate-500 border-transparent dark:text-slate-400;
+}
+.badge-outline {
+  @apply bg-transparent border-current;
+}
+
+/* Forms */
+.input, .select, .textarea {
+  @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 shadow-xs placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:ring-indigo-400/20 transition-all;
+}
+.input-bordered, .select-bordered, .textarea-bordered {
+  @apply border-slate-300 dark:border-slate-700;
+}
+.input-sm, .select-sm, .textarea-sm {
+  @apply py-1.5 text-xs;
+}
+.input-xs, .select-xs {
+  @apply py-1 text-[11px];
+}
+
+/* Seamless Data Tables */
+.table-container {
+  @apply overflow-x-auto rounded-xl border border-slate-200/90 dark:border-slate-800/80 bg-white dark:bg-[#111827] shadow-xs;
+}
+.table {
+  @apply w-full text-left text-xs border-collapse;
+}
+.table thead {
+  @apply bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 font-semibold text-[11px] uppercase tracking-wider border-b border-slate-200 dark:border-slate-800;
+}
+.table th {
+  @apply px-3.5 py-2.5 font-semibold text-slate-600 dark:text-slate-300;
+}
+.table td {
+  @apply px-3.5 py-2.5 text-slate-700 dark:text-slate-300;
+}
+.table tbody tr {
+  @apply border-b border-slate-100 dark:border-slate-800/60 transition-colors;
+}
+.table tbody tr:hover {
+  @apply bg-slate-50/70 dark:bg-slate-800/40;
+}
+.table-sm th, .table-sm td {
+  @apply px-3 py-2;
+}
+.table-xs th, .table-xs td {
+  @apply px-2.5 py-1.5;
+}
+
+/* Sticky Action Column with ZERO background break */
+.table th.sticky-action,
+.table th.sticky {
+  position: sticky;
+  right: 0;
+  z-index: 20;
+  @apply bg-slate-50 dark:bg-slate-800/90 border-l border-slate-200 dark:border-slate-800 shadow-[-4px_0_8px_rgba(0,0,0,0.02)] dark:shadow-[-4px_0_8px_rgba(0,0,0,0.15)];
+}
+.table td.sticky-action,
+.table td.sticky {
+  position: sticky;
+  right: 0;
+  z-index: 10;
+  @apply bg-white dark:bg-[#111827] border-l border-slate-200 dark:border-slate-800 shadow-[-4px_0_8px_rgba(0,0,0,0.02)] dark:shadow-[-4px_0_8px_rgba(0,0,0,0.15)] transition-colors;
+}
+.table tr:hover td.sticky-action,
+.table tr:hover td.sticky,
+.table tr.group:hover td.sticky-action,
+.table tr.group:hover td.sticky {
+  @apply bg-slate-50/90 dark:bg-slate-800/80;
+}
+
+/* Clean Modals */
+.modal {
+  @apply fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm transition-opacity duration-200;
+}
+.modal:not(.modal-open):not([open]) {
+  @apply hidden;
+}
+.modal-box {
+  @apply bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-2xl rounded-2xl w-full max-h-[90vh] overflow-y-auto transform transition-all;
+}
+.modal-action {
+  @apply flex items-center justify-end gap-2 pt-4 mt-4 border-t border-slate-100 dark:border-slate-800;
+}
+
+/* Toggle Switches */
+.toggle {
+  appearance: none;
+  width: 2.25rem;
+  height: 1.25rem;
+  border-radius: 9999px;
+  background-color: #cbd5e1;
+  position: relative;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 0.2s ease;
+  vertical-align: middle;
+}
+.dark .toggle {
+  background-color: #334155;
+}
+.toggle::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 9999px;
+  background-color: white;
+  transition: transform 0.2s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+.toggle:checked {
+  background-color: #4f46e5;
+}
+.toggle:checked::before {
+  transform: translateX(1rem);
+}
+
+/* Button Join Group */
+.join {
+  @apply inline-flex items-center;
+}
+.join .join-item:not(:first-child) {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  margin-left: -1px;
+}
+.join .join-item:not(:last-child) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* Dropdown */
+.dropdown {
+  @apply relative inline-block;
+}
+.dropdown-content {
+  @apply absolute hidden;
+}
+.dropdown:focus-within .dropdown-content,
+.dropdown:hover .dropdown-content {
+  @apply block;
+}
+
+/* Global Top Progress Loader Bar */
+.top-progress-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  z-index: 99999;
+  overflow: hidden;
+  pointer-events: none;
+}
+.top-progress-bar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #4f46e5, #0284c7, #10b981, #6366f1);
+  background-size: 200% 100%;
+  animation: progressShimmer 1.2s ease-in-out infinite;
+}
+@keyframes progressShimmer {
+  0% { transform: translateX(-100%); }
+  50% { transform: translateX(20%); }
+  100% { transform: translateX(100%); }
+}
+
+/* Skeleton Loaders */
+.skeleton {
+  @apply animate-pulse bg-slate-200/80 dark:bg-slate-800/80 rounded-lg;
+}
+
+/* Loading Spinners */
+.loading {
+  display: inline-block;
+  border: 2px solid rgba(148, 163, 184, 0.3);
+  border-top-color: #4f46e5;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+.loading-spinner {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.loading-md {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.loading-xs {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ========================================================
+   GLOBAL PRINT ENGINE: MoRTH AIS-140 Statutory Certificate
+   ======================================================== */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm 10mm;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Always suppress UI navigation, headers, and toasts during print */
+  app-sidebar,
+  app-topbar,
+  .top-progress-bar,
+  .print\:hidden {
+    display: none !important;
+  }
+
+  /* When printing certificate, isolate the certificate and hide all application shell/tables */
+  body.certificate-modal-active {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.certificate-modal-active app-layout > div {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  body.certificate-modal-active main {
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  body.certificate-modal-active main > div {
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.certificate-modal-active .glass-panel,
+  body.certificate-modal-active .table-container,
+  body.certificate-modal-active .steps,
+  body.certificate-modal-active .pb-2.border-b {
+    display: none !important;
+  }
+
+  body.certificate-modal-active dialog.modal {
+    position: static !important;
+    display: block !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  body.certificate-modal-active .modal-box {
+    position: static !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+}
+

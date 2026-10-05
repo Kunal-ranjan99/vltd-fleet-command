@@ -1,0 +1,847 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==========================================
+// 1. TENANCY, USERS & ACCESS CONTROL (RBAC)
+// ==========================================
+
+model Organization {
+  id                        String         @id @default(uuid())
+  name                      String
+  currency                  String         @default("INR")
+  timezone                  String         @default("Asia/Kolkata")
+  language                  String         @default("en")
+  expiryReminderWindowDays  Int            @default(15)
+  onlineThresholdSeconds    Int            @default(120)
+  staleThresholdSeconds     Int            @default(600)
+  createdAt                 DateTime       @default(now())
+  updatedAt                 DateTime       @updatedAt
+
+  branches                  Branch[]
+  users                     User[]
+  roles                     Role[]
+  oems                      Oem[]
+  esimProviders             EsimProvider[]
+  serviceCategories         ServiceCategory[]
+  customers                 Customer[]
+  auditLogs                 AuditLog[]
+  geofences                 Geofence[]
+
+  @@map("organizations")
+}
+
+model Branch {
+  id              String       @id @default(uuid())
+  organizationId  String
+  name            String
+  code            String
+  address         String?
+  phone           String?
+  isArchived      Boolean      @default(false)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  users           User[]
+  devices         Device[]
+
+  @@unique([organizationId, code])
+  @@map("branches")
+}
+
+model User {
+  id              String         @id @default(uuid())
+  organizationId  String
+  branchId        String?
+  email           String         @unique
+  passwordHash    String
+  fullName        String
+  phone           String?
+  isActive        Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  organization    Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch          Branch?        @relation(fields: [branchId], references: [id])
+  userRoles       UserRole[]
+  sessions        Session[]
+  auditLogs       AuditLog[]
+  assignedTickets ServiceTicket[]
+  followUps       CrmFollowUp[]
+  ownedCustomers  Customer[]
+
+  @@map("users")
+}
+
+model Role {
+  id              String           @id @default(uuid())
+  organizationId  String
+  name            String
+  description     String?
+  isSystemRole    Boolean          @default(false)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+
+  @@unique([organizationId, name])
+  @@map("roles")
+}
+
+model Permission {
+  id              String           @id @default(uuid())
+  resource        String           // e.g. "inventory", "whitelist", "payments", "telemetry", "masters"
+  action          String           // e.g. "view", "create", "edit", "archive", "approve", "revoke", "post"
+  description     String?
+
+  rolePermissions RolePermission[]
+
+  @@unique([resource, action])
+  @@map("permissions")
+}
+
+model UserRole {
+  id        String   @id @default(uuid())
+  userId    String
+  roleId    String
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  id           String     @id @default(uuid())
+  roleId       String
+  permissionId String
+
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model Session {
+  id           String    @id @default(uuid())
+  userId       String
+  tokenHash    String    @unique
+  ipAddress    String?
+  userAgent    String?
+  expiresAt    DateTime
+  isRevoked    Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+// ==========================================
+// 2. MASTERS & CONFIGURATION
+// ==========================================
+
+model Oem {
+  id              String                  @id @default(uuid())
+  organizationId  String
+  name            String
+  code            String                  // e.g. "TELTONIKA", "CONCOX"
+  supportContact  String?
+  isArchived      Boolean                 @default(false)
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  organization    Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  models          DeviceModel[]
+  vendorRegs      VendorRegistration[]
+  compatibilities ProviderCompatibility[]
+  devices         Device[]
+
+  @@unique([organizationId, code])
+  @@map("oems")
+}
+
+model DeviceModel {
+  id                  String                  @id @default(uuid())
+  oemId               String
+  modelName           String                  // e.g. "FMC130", "VL02"
+  protocolType        String                  @default("AIS140")
+  certificationNumber String?
+  isArchived          Boolean                 @default(false)
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  oem                 Oem                     @relation(fields: [oemId], references: [id], onDelete: Restrict)
+  compatibilities     ProviderCompatibility[]
+  devices             Device[]
+
+  @@unique([oemId, modelName])
+  @@map("device_models")
+}
+
+model VendorRegistration {
+  id             String    @id @default(uuid())
+  oemId          String
+  vendorId       String    // Stored as string, e.g. "VR-MH-2024-001"
+  stateId        String?
+  certificateRef String?
+  validUntil     DateTime?
+  isArchived     Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  oem            Oem       @relation(fields: [oemId], references: [id], onDelete: Restrict)
+  state          State?    @relation(fields: [stateId], references: [id], onDelete: SetNull)
+  devices        Device[]
+
+  @@unique([oemId, vendorId])
+  @@map("vendor_registrations")
+}
+
+model EsimProvider {
+  id              String                  @id @default(uuid())
+  organizationId  String
+  name            String                  // e.g. "Airtel IoT", "Vi M2M", "BSNL"
+  code            String
+  supportEmail    String?
+  apiMode         String                  @default("MOCK") // "MOCK" or "REAL"
+  isArchived      Boolean                 @default(false)
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  organization    Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  rechargePlans   RechargePlan[]
+  compatibilities ProviderCompatibility[]
+  esimProfiles    EsimProfile[]
+
+  @@unique([organizationId, code])
+  @@map("esim_providers")
+}
+
+model ProviderCompatibility {
+  id              String       @id @default(uuid())
+  oemId           String
+  modelId         String
+  providerId      String
+
+  oem             Oem          @relation(fields: [oemId], references: [id], onDelete: Cascade)
+  model           DeviceModel  @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  provider        EsimProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([oemId, modelId, providerId])
+  @@map("provider_compatibilities")
+}
+
+model State {
+  id           String                       @id @default(uuid())
+  name         String
+  code         String                       @unique // e.g. "MH", "KA", "DL", "TN"
+
+  vendorRegs   VendorRegistration[]
+  associations StateDepartmentAssociation[]
+
+  @@map("states")
+}
+
+model Department {
+  id           String                       @id @default(uuid())
+  name         String
+  code         String                       @unique // e.g. "RTO", "POLICE", "MINING"
+
+  associations StateDepartmentAssociation[]
+
+  @@map("departments")
+}
+
+model StateDepartmentAssociation {
+  id                  String             @id @default(uuid())
+  stateId             String
+  departmentId        String
+  compliancePortalUrl String?
+  isActive            Boolean            @default(true)
+
+  state               State              @relation(fields: [stateId], references: [id], onDelete: Restrict)
+  department          Department         @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  whitelistRequests   WhitelistRequest[]
+
+  @@unique([stateId, departmentId])
+  @@map("state_department_associations")
+}
+
+model RechargePlan {
+  id             String         @id @default(uuid())
+  providerId     String
+  planName       String
+  planCode       String
+  validityDays   Int
+  dataLimitMb    Int            @default(500)
+  smsCount       Int            @default(100)
+  pricePaise     Int            // Minor units (Paise)
+  isArchived     Boolean        @default(false)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  provider       EsimProvider   @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  subscriptions  Subscription[]
+  rechargeOrders RechargeOrder[]
+
+  @@unique([providerId, planCode])
+  @@map("recharge_plans")
+}
+
+model ServiceCategory {
+  id               String            @id @default(uuid())
+  organizationId   String
+  name             String            // e.g. "Installation", "Sensor Calibration", "Repair"
+  type             String            @default("INSTALLATION") // INSTALLATION, MAINTENANCE, REPAIR, REPLACEMENT, CUSTOM
+  defaultPricePaise Int              @default(50000) // Rs. 500 in paise
+  isArchived       Boolean           @default(false)
+
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  serviceBookings  ServiceBooking[]
+
+  @@unique([organizationId, name])
+  @@map("service_categories")
+}
+
+// ==========================================
+// 3. CUSTOMER CRM & VEHICLES
+// ==========================================
+
+model Customer {
+  id                 String                     @id @default(uuid())
+  organizationId     String
+  type               String                     @default("BUSINESS") // "INDIVIDUAL" or "BUSINESS"
+  companyName        String?
+  tradeName          String?
+  gstin              String?
+  primaryContactName String
+  phone              String
+  whatsappNumber     String
+  email              String?
+  billingAddress     String?
+  tags               String?                    // Comma-separated tags
+  accountOwnerId     String?
+  isArchived         Boolean                    @default(false)
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+
+  organization       Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  accountOwner       User?                      @relation(fields: [accountOwnerId], references: [id])
+  vehicles           CustomerVehicle[]
+  deviceAssignments  CustomerDeviceAssignment[]
+  timelineEvents     CrmTimeline[]
+  followUps          CrmFollowUp[]
+  serviceTickets     ServiceTicket[]
+  paymentReceipts    PaymentReceipt[]
+  serviceBookings    ServiceBooking[]
+  whatsappReminders  WhatsAppReminderLog[]
+
+  @@map("customers")
+}
+
+model CustomerVehicle {
+  id                 String                     @id @default(uuid())
+  customerId         String
+  registrationNumber String                     // e.g. "MH12AB1234"
+  chassisNumber      String?
+  engineNumber       String?
+  vehicleType        String                     @default("TRUCK") // TRUCK, BUS, CAR, TANKER, TAXI
+  makeModel          String?
+  year               Int?
+  createdAt          DateTime                   @default(now())
+
+  customer           Customer                   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  deviceAssignments  CustomerDeviceAssignment[]
+
+  @@unique([customerId, registrationNumber])
+  @@map("customer_vehicles")
+}
+
+// ==========================================
+// 4. INVENTORY & DEVICES
+// ==========================================
+
+model Device {
+  id                   String                     @id @default(uuid())
+  imei                 String                     @unique // 15 digits, strictly preserved string
+  serialNumber         String                     @unique
+  oemId                String
+  modelId              String
+  vendorRegistrationId String
+  status               String                     @default("RECEIVED") // RECEIVED, AVAILABLE, ASSIGNED, INSTALLED, RETURNED, FAULTY, RETIRED
+  inventoryLocationId  String?                    // Branch id
+  batchNumber          String?
+  supplierName         String?
+  receiptDate          DateTime                   @default(now())
+  warrantyExpiryDate   DateTime?
+  notes                String?
+  isArchived           Boolean                    @default(false)
+  createdAt            DateTime                   @default(now())
+  updatedAt            DateTime                   @updatedAt
+
+  oem                  Oem                        @relation(fields: [oemId], references: [id], onDelete: Restrict)
+  model                DeviceModel                @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  vendorRegistration   VendorRegistration         @relation(fields: [vendorRegistrationId], references: [id], onDelete: Restrict)
+  branch               Branch?                    @relation(fields: [inventoryLocationId], references: [id], onDelete: SetNull)
+
+  corrections          DeviceCorrection[]
+  movements            InventoryMovement[]
+  customerAssignments  CustomerDeviceAssignment[]
+  whitelistRequests    WhitelistRequest[]
+  whitelistHistories   WhitelistHistory[]
+  esimProfiles         EsimProfile[]
+  rechargeOrders       RechargeOrder[]
+  serviceBookings      ServiceBooking[]
+  serviceTickets       ServiceTicket[]
+  latestPosition       LatestDevicePosition?
+  telemetryHistories   TelemetryHistory[]
+  whatsappReminders    WhatsAppReminderLog[]
+
+  @@index([status])
+  @@index([oemId, modelId])
+  @@map("devices")
+}
+
+model DeviceCorrection {
+  id                String   @id @default(uuid())
+  deviceId          String
+  previousImei      String
+  newImei           String
+  previousSerial    String
+  newSerial         String
+  correctedByUserId String
+  reason            String
+  createdAt         DateTime @default(now())
+
+  device            Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@map("device_corrections")
+}
+
+model InventoryMovement {
+  id             String   @id @default(uuid())
+  deviceId       String
+  fromLocationId String?
+  toLocationId   String?
+  previousStatus String
+  newStatus      String
+  movedByUserId  String
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  device         Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@map("inventory_movements")
+}
+
+model CustomerDeviceAssignment {
+  id            String          @id @default(uuid())
+  customerId    String
+  vehicleId     String?
+  deviceId      String
+  assignedAt    DateTime        @default(now())
+  unassignedAt  DateTime?
+  installerName String?
+  notes         String?
+
+  customer      Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  vehicle       CustomerVehicle?@relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  device        Device          @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@map("customer_device_assignments")
+}
+
+// ==========================================
+// 5. WHITELISTING STEPPER & AUDIT
+// ==========================================
+
+model WhitelistRequest {
+  id                           String                      @id @default(uuid())
+  deviceId                     String
+  step                         Int                         @default(1) // 1 to 5
+  draftData                    String?                     // JSON string storing in-progress stepper state
+  status                       String                      @default("DRAFT") // DRAFT, PENDING_REVIEW, APPROVED, REJECTED, REVOKED
+  redisSyncStatus              String                      @default("PENDING") // PENDING, SYNCHRONIZED, FAILED
+  idempotencyKey               String                      @unique
+  stateDepartmentAssociationId String?
+  submittedByUserId            String?
+  submittedAt                  DateTime?
+  reviewedByUserId             String?
+  reviewedAt                   DateTime?
+  approvalReason               String?
+  previousState                String?
+  createdAt                    DateTime                    @default(now())
+  updatedAt                    DateTime                    @updatedAt
+
+  device                       Device                      @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  association                  StateDepartmentAssociation? @relation(fields: [stateDepartmentAssociationId], references: [id])
+
+  @@index([status])
+  @@index([redisSyncStatus])
+  @@map("whitelist_requests")
+}
+
+model WhitelistHistory {
+  id          String   @id @default(uuid())
+  deviceId    String
+  status      String   // APPROVED, SUSPENDED, REVOKED
+  actorUserId String
+  reason      String
+  timestamp   DateTime @default(now())
+
+  device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@map("whitelist_histories")
+}
+
+// ==========================================
+// 6. eSIM SUBSCRIPTION & EXPIRY
+// ==========================================
+
+model EsimProfile {
+  id            String                @id @default(uuid())
+  deviceId      String
+  providerId    String
+  iccid         String?
+  eid           String?
+  msisdn        String?               // SIM phone number
+  providerRef   String?
+  isActive      Boolean               @default(true)
+  createdAt     DateTime              @default(now())
+
+  device        Device                @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  provider      EsimProvider          @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  subscriptions Subscription[]
+  syncHistories ProviderSyncHistory[]
+
+  @@map("esim_profiles")
+}
+
+model Subscription {
+  id             String         @id @default(uuid())
+  profileId      String
+  planId         String?
+  startDate      DateTime       @default(now())
+  validityExpiry DateTime?      // DateTime in Asia/Kolkata
+  status         String         @default("ACTIVE") // ACTIVE, EXPIRING_SOON, EXPIRED, UNKNOWN
+  lastSyncAt     DateTime?
+  syncError      String?
+  isStale        Boolean        @default(false)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  profile        EsimProfile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  plan           RechargePlan?  @relation(fields: [planId], references: [id], onDelete: SetNull)
+  rechargeOrders RechargeOrder[]
+
+  @@index([validityExpiry])
+  @@index([status])
+  @@map("subscriptions")
+}
+
+model ProviderSyncHistory {
+  id              String      @id @default(uuid())
+  profileId       String
+  attemptedAt     DateTime    @default(now())
+  success         Boolean
+  responsePayload String?     // Raw JSON response
+  errorMessage    String?
+
+  profile         EsimProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@map("provider_sync_histories")
+}
+
+model WhatsAppReminderLog {
+  id             String   @id @default(uuid())
+  customerId     String
+  deviceId       String
+  phoneNumber    String
+  messageText    String
+  shareStatus    String   @default("CLICKED_OPEN") // CLICKED_OPEN, SENT, DELIVERED
+  sharedByUserId String?
+  createdAt      DateTime @default(now())
+
+  customer       Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  device         Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@map("whatsapp_reminder_logs")
+}
+
+// ==========================================
+// 7. PAYMENTS & RECHARGES (DECOUPLED)
+// ==========================================
+
+model PaymentReceipt {
+  id                   String              @id @default(uuid())
+  receiptNumber        String              @unique // e.g. "RCP-2026-0001"
+  customerId           String
+  deviceId             String?
+  amountPaise          BigInt              // Minor currency units (INR Paise)
+  currency             String              @default("INR")
+  paymentDate          DateTime            @default(now())
+  paymentMethod        String              @default("UPI") // CASH, UPI, BANK_TRANSFER, CHEQUE, GATEWAY
+  referenceNumber      String?             // UTR / Cheque / Transaction ID
+  notes                String?
+  receiptAttachmentUrl String?
+  status               String              @default("POSTED") // DRAFT, POSTED, REVERSED
+  postedByUserId       String
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  customer             Customer            @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  allocations          PaymentAllocation[]
+  rechargeOrders       RechargeOrder[]
+  serviceBookings      ServiceBooking[]
+  refundReversals      RefundReversal[]
+
+  @@map("payment_receipts")
+}
+
+model PaymentAllocation {
+  id                  String          @id @default(uuid())
+  receiptId           String
+  rechargeOrderId     String?
+  serviceBookingId    String?
+  allocatedAmountPaise BigInt
+
+  receipt             PaymentReceipt  @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  rechargeOrder       RechargeOrder?  @relation(fields: [rechargeOrderId], references: [id], onDelete: SetNull)
+  serviceBooking      ServiceBooking? @relation(fields: [serviceBookingId], references: [id], onDelete: SetNull)
+
+  @@map("payment_allocations")
+}
+
+model RechargeOrder {
+  id                     String              @id @default(uuid())
+  orderNumber            String              @unique // e.g. "RCH-2026-0001"
+  deviceId               String
+  subscriptionId         String
+  planId                 String
+  paymentReceiptId       String?
+  amountPaise            BigInt
+  orderStatus            String              @default("REQUESTED") // REQUESTED, PENDING_PROVIDER, SUCCESSFUL, FAILED, CANCELLED
+  providerTransactionRef String?
+  failureReason          String?
+  retryCount             Int                 @default(0)
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+
+  device                 Device              @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+  subscription           Subscription        @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  plan                   RechargePlan        @relation(fields: [planId], references: [id], onDelete: Restrict)
+  paymentReceipt         PaymentReceipt?     @relation(fields: [paymentReceiptId], references: [id], onDelete: SetNull)
+  allocations            PaymentAllocation[]
+  refundReversals        RefundReversal[]
+
+  @@index([orderStatus])
+  @@map("recharge_orders")
+}
+
+model ServiceBooking {
+  id                String              @id @default(uuid())
+  serviceCategoryId String
+  customerId        String
+  deviceId          String?
+  paymentReceiptId  String?
+  amountPaise       BigInt
+  bookingStatus     String              @default("SCHEDULED") // SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED
+  scheduledDate     DateTime            @default(now())
+  notes             String?
+  createdAt         DateTime            @default(now())
+
+  serviceCategory   ServiceCategory     @relation(fields: [serviceCategoryId], references: [id], onDelete: Restrict)
+  customer          Customer            @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  device            Device?             @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  paymentReceipt    PaymentReceipt?     @relation(fields: [paymentReceiptId], references: [id], onDelete: SetNull)
+  allocations       PaymentAllocation[]
+  refundReversals   RefundReversal[]
+
+  @@map("service_bookings")
+}
+
+model RefundReversal {
+  id               String          @id @default(uuid())
+  receiptId        String
+  rechargeOrderId  String?
+  serviceBookingId String?
+  amountPaise      BigInt
+  reason           String
+  reversedByUserId String
+  createdAt        DateTime        @default(now())
+
+  receipt          PaymentReceipt  @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  rechargeOrder    RechargeOrder?  @relation(fields: [rechargeOrderId], references: [id], onDelete: SetNull)
+  serviceBooking   ServiceBooking? @relation(fields: [serviceBookingId], references: [id], onDelete: SetNull)
+
+  @@map("refund_reversals")
+}
+
+// ==========================================
+// 8. CRM TIMELINE, FOLLOW-UPS & TICKETS
+// ==========================================
+
+model CrmTimeline {
+  id          String   @id @default(uuid())
+  customerId  String
+  deviceId    String?
+  eventType   String   // ASSIGNMENT, PAYMENT, RECHARGE, REMINDER, TICKET, NOTE
+  title       String
+  description String?
+  metadata    String?  // JSON formatted details
+  actorUserId String?
+  createdAt   DateTime @default(now())
+
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@map("crm_timelines")
+}
+
+model CrmFollowUp {
+  id             String    @id @default(uuid())
+  customerId     String
+  stage          String    @default("NEW_LEAD") // NEW_LEAD, PROPOSAL, NEGOTIATION, WON, LOST, RENEWAL_DUE
+  title          String
+  notes          String?
+  dueDate        DateTime
+  assignedUserId String?
+  isCompleted    Boolean   @default(false)
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  customer       Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  assignedUser   User?     @relation(fields: [assignedUserId], references: [id])
+
+  @@map("crm_follow_ups")
+}
+
+model ServiceTicket {
+  id              String   @id @default(uuid())
+  ticketNumber    String   @unique // e.g. "TCK-2026-0001"
+  customerId      String
+  deviceId        String?
+  title           String
+  description     String
+  status          String   @default("OPEN") // OPEN, IN_PROGRESS, RESOLVED, CLOSED
+  priority        String   @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  assignedUserId  String?
+  resolutionNotes String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  customer        Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  device          Device?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  assignedUser    User?    @relation(fields: [assignedUserId], references: [id])
+
+  @@map("service_tickets")
+}
+
+// ==========================================
+// 9. TRANSACTIONAL OUTBOX & TELEMETRY
+// ==========================================
+
+model TransactionalOutbox {
+  id            String    @id @default(uuid())
+  aggregateType String    // e.g. "WHITELIST"
+  aggregateId   String    // e.g. IMEI
+  eventType     String    // "ADMIT", "REVOKE"
+  payload       String    // JSON
+  status        String    @default("PENDING") // PENDING, PROCESSED, FAILED
+  retryCount    Int       @default(0)
+  error         String?
+  createdAt     DateTime  @default(now())
+  processedAt   DateTime?
+
+  @@index([status, createdAt])
+  @@map("transactional_outbox")
+}
+
+model LatestDevicePosition {
+  id                 String   @id @default(uuid())
+  deviceId           String   @unique
+  latitude           Float
+  longitude          Float
+  speedKph           Float    @default(0)
+  headingDeg         Float    @default(0)
+  ignition           Boolean  @default(false)
+  batteryVoltage     Float?
+  satelliteCount     Int?
+  eventTime          DateTime
+  receivedTime       DateTime @default(now())
+  connectivityStatus String   @default("NEVER_SEEN") // ONLINE, STALE, OFFLINE, NEVER_SEEN
+  updatedAt          DateTime @updatedAt
+
+  device             Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([connectivityStatus])
+  @@map("latest_device_positions")
+}
+
+model TelemetryHistory {
+  id             String   @id @default(uuid())
+  deviceId       String
+  latitude       Float
+  longitude      Float
+  speedKph       Float
+  headingDeg     Float
+  ignition       Boolean
+  batteryVoltage Float?
+  satelliteCount Int?
+  eventTime      DateTime
+  receivedTime   DateTime @default(now())
+  metadata       String?  // JSON string
+
+  device         Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, eventTime])
+  @@map("telemetry_histories")
+}
+
+model AuditLog {
+  id             String       @id @default(uuid())
+  organizationId String
+  userId         String?
+  action         String       // CREATE, UPDATE, ARCHIVE, APPROVE, REVOKE, CORRECTION, RECHARGE, REVERSAL
+  resource       String       // DEVICE, WHITELIST, CUSTOMER, PAYMENT, MASTER
+  resourceId     String?
+  details        String?      // JSON
+  ipAddress      String?
+  timestamp      DateTime     @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User?        @relation(fields: [userId], references: [id])
+
+  @@index([organizationId, timestamp])
+  @@map("audit_logs")
+}
+
+model Geofence {
+  id             String       @id @default(uuid())
+  organizationId String
+  name           String
+  description    String?
+  type           String       @default("POLYGON") // POLYGON, CIRCLE
+  coordinates    String       // JSON string of [[lat, lng], ...] or {center: [lat, lng], radius: number}
+  color          String       @default("#6366f1")
+  alertOnEntry   Boolean      @default(true)
+  alertOnExit    Boolean      @default(true)
+  isArchived     Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("geofences")
+}

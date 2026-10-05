@@ -1,0 +1,17 @@
+[package]
+name = "vltd-rust-tcp-integration"
+version = "1.0.0"
+edition = "2021"
+description = "Rust TCP Server integration example for AIS-140 devices with Redis whitelist set validation and telemetry stream emission"
+
+[dependencies]
+tokio = { version = "1.38", features = ["full"] }
+redis = { version = "0.25", features = ["tokio-comp", "connection-manager"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+[dev-dependencies]
+tokio-test = "0.4"

@@ -1,0 +1,87 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vltd-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+      POSTGRES_DB: vltd_fleet
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d vltd_fleet"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: vltd-redis
+    restart: always
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  influxdb:
+    image: influxdb:2.7-alpine
+    container_name: vltd-influxdb
+    restart: always
+    ports:
+      - "8086:8086"
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=vltd_admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=vltdpassword123
+      - DOCKER_INFLUXDB_INIT_ORG=vltd_org
+      - DOCKER_INFLUXDB_INIT_BUCKET=vltd_telemetry
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=my-super-secret-auth-token
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  vltd-gateway:
+    build:
+      context: ./apps/vltd-gateway
+      dockerfile: Dockerfile
+    image: vltd-gateway:latest
+    container_name: vltd-gateway
+    restart: always
+    ports:
+      - "5001:5001"   # AIS-140 / VLTD TCP Ingestion
+      - "8080:8080"   # Axum High-Speed HTTP REST API
+    environment:
+      - TCP_PORT=5001
+      - HTTP_PORT=8080
+      - REDIS_URL=redis://redis:6379
+      - INFLUXDB_URL=http://influxdb:8086
+      - INFLUXDB_TOKEN=my-super-secret-auth-token
+      - INFLUXDB_ORG=vltd_org
+      - INFLUXDB_BUCKET=vltd_telemetry
+      - IDLE_TIMEOUT_SECS=90
+      - RUST_LOG=vltd_gateway=info,tower_http=info
+    depends_on:
+      redis:
+        condition: service_healthy
+      influxdb:
+        condition: service_started
+
+volumes:
+  postgres_data:
+  redis_data:
+  influxdb_data:

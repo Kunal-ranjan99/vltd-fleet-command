@@ -1,0 +1,73 @@
+import { Controller, Get, Post, Delete, Param, Query, Body, UseGuards, Request } from '@nestjs/common';
+import { TelemetryService } from './telemetry.service';
+import { JwtAuthGuard, Public } from '../auth/jwt-auth.guard';
+
+@UseGuards(JwtAuthGuard)
+@Controller('telemetry')
+export class TelemetryController {
+  constructor(private readonly telemetryService: TelemetryService) {}
+
+  @Get('geofences')
+  getGeofences(@Request() req: any) {
+    return this.telemetryService.getGeofences(req.user?.organizationId);
+  }
+
+  @Post('geofences')
+  createGeofence(@Body() body: any, @Request() req: any) {
+    return this.telemetryService.createGeofence({
+      ...body,
+      organizationId: req.user?.organizationId,
+    });
+  }
+
+  @Delete('geofences/:id')
+  deleteGeofence(@Param('id') id: string) {
+    return this.telemetryService.deleteGeofence(id);
+  }
+
+  @Get('latest')
+  getLatestPositions(@Query() query: any) {
+    return this.telemetryService.getLatestPositions(query);
+  }
+
+  @Get('track/:deviceId')
+  getDeviceTrack(
+    @Param('deviceId') deviceId: string,
+    @Query('startTime') startTime?: string,
+    @Query('endTime') endTime?: string,
+  ) {
+    return this.telemetryService.getDeviceTrackHistory(deviceId, startTime, endTime);
+  }
+
+  // Rust TCP Gateway status and health check
+  @Public()
+  @Get('gateway-status')
+  getGatewayStatus() {
+    return this.telemetryService.getGatewayStatus();
+  }
+
+  // Packet-wise inspection for a single device (e.g. PVT, EPB, ALT, HBD packets from Rust Gateway)
+  @Public()
+  @Get('device-packets/:imei')
+  getDevicePackets(@Param('imei') imei: string) {
+    return this.telemetryService.getDevicePackets(imei);
+  }
+
+  // Historical raw packet stream for a device
+  @Public()
+  @Get('device-history/:imei')
+  getDeviceHistory(
+    @Param('imei') imei: string,
+    @Query('packetType') packetType?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const limitNum = limit ? parseInt(limit, 10) : 50;
+    return this.telemetryService.getDevicePacketHistory(imei, packetType, limitNum);
+  }
+
+  // Benchmark endpoint
+  @Get('benchmark-10k')
+  get10kBenchmark() {
+    return this.telemetryService.generate10kBenchmarkPoints();
+  }
+}
