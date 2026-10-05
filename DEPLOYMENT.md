@@ -1,0 +1,131 @@
+# 🚀 FleetCommand Production Deployment & Operations Guide
+
+This guide provides end-to-end instructions for deploying, updating, and operating the **FleetCommand AIS-140 Enterprise Platform** on a clean Ubuntu server (AWS EC2, DigitalOcean, Hetzner, GCP, Azure, or Bare Metal).
+
+---
+
+## ⚡ 1. Fast 1-Click Deployment (Recommended)
+
+### Prerequisites:
+- A clean **Ubuntu 20.04 / 22.04 / 24.04 LTS** instance.
+- Minimum Specs: **2 vCPUs, 4 GB RAM, 25 GB SSD** (e.g., AWS `t3.medium` or DigitalOcean `$24/mo` droplet).
+
+### Run in Your Server Terminal:
+```bash
+# Step 1: Clone your repository
+git clone https://github.com/Kunal-ranjan99/vltd-fleet-command.git
+cd vltd-fleet-command
+
+# Step 2: Execute the automated master installer
+sudo bash install.sh
+```
+
+### What `install.sh` Does Automatically:
+1. **Installs System Dependencies**: Sets up Docker Engine, Docker Compose v2, Git, Curl, JQ, and UFW firewall.
+2. **Generates Production Secrets**: Auto-creates a secure `.env` file with cryptographically random passwords and tokens.
+3. **Configures Firewall (UFW)**: Opens ports `22` (SSH), `80` (HTTP), `443` (HTTPS), and `5001` (GPS Ingestion).
+4. **Launches Docker Cluster**: Builds and starts all 6 isolated microservices via `docker-compose.prod.yml`:
+   * `vltd-postgres` (PostgreSQL 16 Authoritative Database)
+   * `vltd-redis` (Redis 7 Cache, Pub/Sub, Whitelist Set)
+   * `vltd-influxdb` (InfluxDB 2.7 Historical Telemetry Engine)
+   * `vltd-gateway` (Rust AIS-140 TCP Ingestion on port `5001`)
+   * `vltd-api` (NestJS Enterprise REST API on port `3000`)
+   * `vltd-frontend` (Angular 19 SPA + Nginx Reverse Proxy on port `80`)
+5. **Self-Healing Database Initialization**: Automatically applies database migrations via Prisma and seeds default master records + root super admin.
+6. **Outputs Access Information**: Displays public web URL and super admin credentials.
+
+---
+
+## 🛡️ 2. Cloud Firewall Inbound Rules (AWS Security Group)
+
+Ensure the following inbound rules are allowed in your cloud console:
+
+| Port | Protocol | Source | Purpose |
+| :--- | :--- | :--- | :--- |
+| **80** | TCP | `0.0.0.0/0` | Web Dashboard (HTTP) & Let's Encrypt Verification |
+| **443** | TCP | `0.0.0.0/0` | Secure Web Dashboard (HTTPS) |
+| **5001** | TCP | `0.0.0.0/0` | **AIS-140 GPS Tracker Hardware Stream** (MoRTH Protocol) |
+| **22** | TCP | Your IP | SSH Remote Server Access |
+
+*(Internal services like Postgres `5432`, Redis `6379`, InfluxDB `8086`, and API `3000` run inside the private Docker network and are protected from the internet).*
+
+---
+
+## 🔒 3. Free HTTPS / SSL Setup (Let's Encrypt Certbot)
+
+If you have a domain name (e.g. `fleet.yourdomain.com`) pointing to your server's public IP:
+
+```bash
+# 1. Install Certbot
+sudo apt-get update
+sudo apt-get install -y certbot python3-certbot-nginx
+
+# 2. Stop temporary frontend to free port 80 during cert generation
+docker compose -f docker-compose.prod.yml stop frontend
+
+# 3. Obtain certificate
+sudo certbot certonly --standalone -d fleet.yourdomain.com
+
+# 4. Restart containers
+docker compose -f docker-compose.prod.yml start frontend
+```
+
+---
+
+## 🔄 4. 1-Click Update Guide (Zero Downtime)
+
+Whenever you make improvements or push new code to GitHub:
+
+```bash
+cd vltd-fleet-command
+bash update.sh
+```
+
+### What `update.sh` Does:
+1. Pulls the latest commits from `main`.
+2. Rebuilds modified Docker containers.
+3. Automatically runs any new Prisma database schema migrations.
+4. Restarts updated services without touching database volumes.
+
+---
+
+## 📡 5. Connecting Physical AIS-140 GPS Hardware
+
+Configure your vehicle GPS trackers (Concox, Jimi, Teltonika, Queclink, Roadpoint, etc.):
+- **Target IP / Host**: `<YOUR_SERVER_PUBLIC_IP>`
+- **Target Port**: `5001`
+- **Protocol**: `TCP`
+- **APN**: Set according to your eSIM telecom provider (e.g. `airtelgprs.com`, `bsnlnet`, `jionet`).
+
+Packets stream directly into the live map at `/tracker` in real time.
+
+---
+
+## 🛠️ 6. Useful Maintenance Commands
+
+```bash
+# View live logs of all services
+docker compose -f docker-compose.prod.yml logs -f
+
+# View logs for a specific service
+docker compose -f docker-compose.prod.yml logs -f api
+docker compose -f docker-compose.prod.yml logs -f vltd-gateway
+
+# Check cluster status
+docker compose -f docker-compose.prod.yml ps
+
+# Start synthetic 200-vehicle highway simulator
+docker compose -f docker-compose.prod.yml --profile simulator up -d
+
+# Stop simulator
+docker compose -f docker-compose.prod.yml --profile simulator stop
+
+# Restart cluster
+docker compose -f docker-compose.prod.yml restart
+
+# Stop cluster
+docker compose -f docker-compose.prod.yml down
+
+# Backup PostgreSQL Database
+docker exec -t vltd-postgres pg_dump -U postgres vltd_fleet > backup_$(date +%F).sql
+```
