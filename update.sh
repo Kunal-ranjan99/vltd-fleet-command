@@ -26,6 +26,14 @@ else
     echo ">> Git repository not detected; rebuilding existing sources..."
 fi
 
+# 1.5 Ensure 20,000+ device kernel & OS optimizations are applied
+if [ ! -f /etc/sysctl.d/99-vltd-20k.conf ] || [ ! -f /etc/security/limits.d/99-vltd-20k.conf ]; then
+    echo ">> Applying 20,000+ device kernel & network optimizations..."
+    if [ -f "./tune-ubuntu-20k.sh" ]; then
+        bash ./tune-ubuntu-20k.sh || true
+    fi
+fi
+
 # 2. Rebuild and restart containers
 echo ">> Rebuilding modified containers and applying updates..."
 

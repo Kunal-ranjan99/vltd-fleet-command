@@ -127,9 +127,13 @@ if ! ufw status | grep -q "Status: active"; then
 fi
 echo -e "${GREEN}>> Firewall rules configured: 22, 80, 443, 5001 open.${NC}"
 
-# 5. Build and Launch Docker Compose Cluster
-echo -e "${BLUE}[5/6] Building and Launching Docker Containers...${NC}"
-docker compose -f docker-compose.prod.yml up -d --build
+# 5. Apply 20k+ Device Kernel & OS Optimizations and Launch Cluster
+echo -e "${BLUE}[5/6] Tuning Host OS for 20k+ Devices & Building Containers...${NC}"
+if [ -f "./tune-ubuntu-20k.sh" ]; then
+    bash ./tune-ubuntu-20k.sh || true
+else
+    docker compose -f docker-compose.prod.yml up -d --build
+fi
 
 # 6. Verify Health & Database Seeding
 echo -e "${BLUE}[6/6] Checking Cluster Health & Database Readiness...${NC}"

@@ -99,7 +99,7 @@ User=root
 ExecStart=/usr/local/bin/vltd-gateway
 Restart=always
 RestartSec=3s
-LimitNOFILE=65536
+LimitNOFILE=1048576
 Environment=RUST_LOG=vltd_gateway=info,tower_http=info
 Environment=TCP_PORT=5001
 Environment=HTTP_PORT=8080
