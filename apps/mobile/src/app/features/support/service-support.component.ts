@@ -135,22 +135,22 @@ import { ToastService } from '../../core/services/toast.service';
               </div>
               <select
                 [(ngModel)]="newTicket.deviceId"
-                class="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs text-slate-900 dark:text-white font-mono font-semibold focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 shadow-sm transition-all"
+                class="w-full px-3.5 py-3 bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-2xl text-xs text-slate-900 dark:text-white font-mono font-semibold focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 shadow-sm transition-all cursor-pointer"
               >
                 @if (fleet.isLoading() && fleet.devices().length === 0) {
-                  <option value="" disabled selected class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">
+                  <option value="" disabled selected>
                     ⏳ Loading fleet vehicles...
                   </option>
                 } @else if (fleet.devices().length === 0) {
-                  <option value="" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">
+                  <option value="">
                     -- General Fleet Support (No Vehicle) --
                   </option>
                 } @else {
-                  <option value="" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white font-sans font-normal">
+                  <option value="">
                     -- Select Vehicle (Optional) --
                   </option>
                   @for (v of fleet.devices(); track v.deviceId) {
-                    <option [value]="v.deviceId" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white font-mono font-semibold py-1.5">
+                    <option [value]="v.deviceId">
                       🚗 {{ v.vehicleRegistration || 'Unit' }} • IMEI: {{ v.imei }}
                     </option>
                   }
@@ -165,30 +165,30 @@ import { ToastService } from '../../core/services/toast.service';
               </label>
               <select
                 [(ngModel)]="newTicket.category"
-                class="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs text-slate-900 dark:text-white font-mono font-semibold focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 shadow-sm transition-all"
+                class="w-full px-3.5 py-3 bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-2xl text-xs text-slate-900 dark:text-white font-mono font-semibold focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 shadow-sm transition-all cursor-pointer"
               >
-                <option value="Device Offline / No GPS Packets" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1">
+                <option value="Device Offline / No GPS Packets">
                   📡 Device Offline / No GPS Packets
                 </option>
-                <option value="Emergency SOS / Panic Button Issue" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1">
+                <option value="Emergency SOS / Panic Button Issue">
                   🚨 Emergency SOS / Panic Button Issue
                 </option>
-                <option value="Battery Power Cut / Wire Disconnection" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1">
+                <option value="Battery Power Cut / Wire Disconnection">
                   ⚡ Battery Power Cut / Wire Disconnection
                 </option>
-                <option value="Ignition Signal Not Detected" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1">
+                <option value="Ignition Signal Not Detected">
                   🔑 Ignition Signal Not Detected
                 </option>
-                <option value="Relay / Engine Immobilizer Fault" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1">
+                <option value="Relay / Engine Immobilizer Fault">
                   🛑 Relay / Engine Immobilizer Fault
                 </option>
-                <option value="eSIM Data / Subscription Renewal" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1">
+                <option value="eSIM Data / Subscription Renewal">
                   📶 eSIM Data / Subscription Renewal
                 </option>
-                <option value="Fitment Inspection / Calibration" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1">
+                <option value="Fitment Inspection / Calibration">
                   🔧 Fitment Inspection / Calibration
                 </option>
-                <option value="General Query / Other Support" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1">
+                <option value="General Query / Other Support">
                   ❓ General Query / Other Support
                 </option>
               </select>
@@ -221,7 +221,7 @@ import { ToastService } from '../../core/services/toast.service';
                 type="text"
                 [(ngModel)]="newTicket.title"
                 placeholder="e.g. Unit stopped updating since this morning"
-                class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                class="w-full px-3 py-2.5 bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-2xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
               />
             </div>
 
@@ -232,7 +232,7 @@ import { ToastService } from '../../core/services/toast.service';
                 rows="3"
                 [(ngModel)]="newTicket.description"
                 placeholder="Describe what happened, driver mobile number, current vehicle location, etc."
-                class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 resize-none"
+                class="w-full px-3 py-2.5 bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-2xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 resize-none"
               ></textarea>
             </div>
 

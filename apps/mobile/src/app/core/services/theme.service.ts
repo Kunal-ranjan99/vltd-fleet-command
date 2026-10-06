@@ -62,7 +62,7 @@ export class ThemeService {
     return mode;
   }
 
-  private applyTheme(effective: 'dark' | 'light') {
+  private async applyTheme(effective: 'dark' | 'light') {
     const isDark = effective === 'dark';
     this.isDarkMode.set(isDark);
 
@@ -86,15 +86,25 @@ export class ThemeService {
     // Update meta theme color
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
     if (metaThemeColor) {
-      metaThemeColor.setAttribute('content', isDark ? '#020617' : '#f8fafc');
+      metaThemeColor.setAttribute('content', isDark ? '#020617' : '#ffffff');
     }
 
-    // Update Capacitor StatusBar
+    // Programmatically configure Capacitor StatusBar
     if (Capacitor.isPluginAvailable('StatusBar')) {
       try {
-        StatusBar.setBackgroundColor({ color: isDark ? '#020617' : '#f8fafc' }).catch(() => {});
-        StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light }).catch(() => {});
-      } catch (_) {}
+        await StatusBar.setOverlaysWebView({ overlay: false });
+        if (isDark) {
+          // Dark status bar background with light text/icons
+          await StatusBar.setStyle({ style: Style.Dark });
+          await StatusBar.setBackgroundColor({ color: '#020617' });
+        } else {
+          // Light status bar background with dark text/icons
+          await StatusBar.setStyle({ style: Style.Light });
+          await StatusBar.setBackgroundColor({ color: '#ffffff' });
+        }
+      } catch (err) {
+        console.warn('Capacitor StatusBar styling error:', err);
+      }
     }
   }
 }

@@ -94,10 +94,10 @@ export interface PlaybackWaypoint {
                 <select
                   [ngModel]="imei()"
                   (ngModelChange)="onVehicleSelected($event)"
-                  class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-mono font-semibold focus:outline-none focus:border-indigo-500"
+                  class="w-full px-3 py-2.5 bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white font-mono font-semibold focus:outline-none focus:border-indigo-500 cursor-pointer"
                 >
                   @for (v of fleet.devices(); track v.deviceId) {
-                    <option [value]="v.imei" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white font-mono py-1">
+                    <option [value]="v.imei">
                       🚗 {{ v.vehicleRegistration || 'Unit' }} • IMEI: {{ v.imei }}
                     </option>
                   }

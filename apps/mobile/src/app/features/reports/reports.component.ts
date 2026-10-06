@@ -104,25 +104,22 @@ export interface ReportSummary {
             <select
               [(ngModel)]="imei"
               (change)="onVehicleSelectChange()"
-              class="flex-1 px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs text-slate-900 dark:text-white font-mono font-semibold focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 shadow-sm transition-all"
+              class="flex-1 px-3.5 py-3 bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-2xl text-xs text-slate-900 dark:text-white font-mono font-semibold focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 shadow-sm transition-all cursor-pointer"
             >
               @if (fleet.isLoading() && fleet.devices().length === 0) {
-                <option value="" disabled selected class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">
+                <option value="" disabled selected>
                   ⏳ Fetching fleet hardware units...
                 </option>
               } @else if (fleet.devices().length === 0) {
-                <option value="" disabled selected class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">
+                <option value="" disabled selected>
                   ❌ No devices assigned to account
                 </option>
               } @else {
-                <option value="" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white font-sans font-normal">
+                <option value="">
                   -- Choose Registered Vehicle --
                 </option>
                 @for (v of fleet.devices(); track v.deviceId) {
-                  <option
-                    [value]="v.imei"
-                    class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white font-mono font-semibold py-1.5"
-                  >
+                  <option [value]="v.imei">
                     🚗 {{ v.vehicleRegistration || 'Unit' }} • IMEI: {{ v.imei }} ({{ v.category || 'IDLE' }})
                   </option>
                 }

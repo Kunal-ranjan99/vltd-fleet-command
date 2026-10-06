@@ -7,13 +7,21 @@
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
-  color-scheme: dark;
 }
 
+:root.dark,
+:root[data-theme="dark"],
+html.dark,
+body.dark {
+  color-scheme: dark !important;
+}
+
+:root.light,
 :root[data-theme="light"],
 html.light,
-body.light {
-  color-scheme: light;
+body.light,
+html:not(.dark) {
+  color-scheme: light !important;
 }
 
 html, body {
@@ -61,11 +69,26 @@ select {
   background-size: 1.1em !important;
   padding-right: 2.5rem !important;
   cursor: pointer;
-  min-height: 40px;
+  min-height: 42px;
+}
+
+/* Select in Light Mode: distinct slate background, dark text, visible border */
+html:not(.dark) select,
+html.light select,
+body.light select,
+:root[data-theme="light"] select {
+  color-scheme: light !important;
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
 }
 
 /* Select options in Light Mode: crisp white bg, dark text */
-select option {
+html:not(.dark) select option,
+html.light select option,
+body.light select option,
+:root[data-theme="light"] select option {
+  color-scheme: light !important;
   background-color: #ffffff !important;
   color: #0f172a !important;
   font-size: 13px !important;
@@ -74,13 +97,26 @@ select option {
   border-bottom: 1px solid #f1f5f9 !important;
 }
 
+/* Select in Dark Mode: deep dark background, crisp text, subtle border */
+html.dark select,
+body.dark select,
+:root[data-theme="dark"] select {
+  color-scheme: dark !important;
+  background-color: #090d16 !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+
 /* Select options in Dark Mode: deep obsidian bg, pure bright text */
-.dark select option,
 html.dark select option,
 body.dark select option,
 :root[data-theme="dark"] select option {
+  color-scheme: dark !important;
   background-color: #090d16 !important;
   color: #f8fafc !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  padding: 10px 14px !important;
   border-bottom: 1px solid #1e293b !important;
 }
 
@@ -92,19 +128,20 @@ select option:hover {
   font-weight: 700 !important;
 }
 
-.dark select option:checked,
-.dark select option:hover,
+html.dark select option:checked,
+html.dark select option:hover,
 :root[data-theme="dark"] select option:checked {
   background-color: #4f46e5 !important;
   color: #ffffff !important;
 }
 
 /* Disabled option styling */
-select option:disabled {
+html:not(.dark) select option:disabled,
+html.light select option:disabled {
   color: #94a3b8 !important;
   background-color: #f8fafc !important;
 }
-.dark select option:disabled,
+html.dark select option:disabled,
 :root[data-theme="dark"] select option:disabled {
   color: #475569 !important;
   background-color: #020617 !important;
