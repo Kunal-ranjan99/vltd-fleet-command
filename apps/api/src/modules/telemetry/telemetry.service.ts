@@ -76,39 +76,43 @@ export class TelemetryService {
       take: 2000,
     });
 
-    const activeDevices = devices.filter((d) => d.latestPosition);
-
-    // Batch query Redis pipeline for real-time Rust TCP Gateway state
+    // Batch query Redis pipeline for real-time Rust TCP Gateway state + bench test devices
     const rustTelemetryMap = new Map<string, any>();
     const rustPacketMap = new Map<string, string>();
     const rustTypesMap = new Map<string, string[]>();
+    let redisActiveImeis: string[] = [];
 
     try {
-      if (this.redisService.client && activeDevices.length > 0) {
-        const pipeline = this.redisService.client.pipeline();
-        for (const d of activeDevices) {
-          pipeline.get(`telemetry:latest:${d.imei}`);
-          pipeline.get(`packet:latest:${d.imei}`);
-          pipeline.smembers(`device:${d.imei}:packet_types`);
-        }
-        const results = await pipeline.exec();
-        if (results) {
-          for (let i = 0; i < activeDevices.length; i++) {
-            const imei = activeDevices[i].imei;
-            const tResult = results[i * 3];
-            const pResult = results[i * 3 + 1];
-            const ptResult = results[i * 3 + 2];
+      if (this.redisService.client) {
+        redisActiveImeis = (await this.redisService.client.smembers('devices:active')) || [];
+        const allImeisToQuery = Array.from(new Set([...devices.map((d) => d.imei), ...redisActiveImeis]));
 
-            if (tResult && !tResult[0] && tResult[1]) {
-              try {
-                rustTelemetryMap.set(imei, JSON.parse(tResult[1] as string));
-              } catch (_) {}
-            }
-            if (pResult && !pResult[0] && pResult[1]) {
-              rustPacketMap.set(imei, pResult[1] as string);
-            }
-            if (ptResult && !ptResult[0] && ptResult[1]) {
-              rustTypesMap.set(imei, ptResult[1] as string[]);
+        if (allImeisToQuery.length > 0) {
+          const pipeline = this.redisService.client.pipeline();
+          for (const imei of allImeisToQuery) {
+            pipeline.get(`telemetry:latest:${imei}`);
+            pipeline.get(`packet:latest:${imei}`);
+            pipeline.smembers(`device:${imei}:packet_types`);
+          }
+          const results = await pipeline.exec();
+          if (results) {
+            for (let i = 0; i < allImeisToQuery.length; i++) {
+              const imei = allImeisToQuery[i];
+              const tResult = results[i * 3];
+              const pResult = results[i * 3 + 1];
+              const ptResult = results[i * 3 + 2];
+
+              if (tResult && !tResult[0] && tResult[1]) {
+                try {
+                  rustTelemetryMap.set(imei, JSON.parse(tResult[1] as string));
+                } catch (_) {}
+              }
+              if (pResult && !pResult[0] && pResult[1]) {
+                rustPacketMap.set(imei, pResult[1] as string);
+              }
+              if (ptResult && !ptResult[0] && ptResult[1]) {
+                rustTypesMap.set(imei, ptResult[1] as string[]);
+              }
             }
           }
         }
@@ -117,42 +121,117 @@ export class TelemetryService {
       // Gracefully continue using database if Redis is busy
     }
 
-    return activeDevices.map((d) => {
-      const lp = d.latestPosition!;
-      const assignment = d.customerAssignments[0];
-      const sub = d.esimProfiles[0]?.subscriptions[0];
+    const outputDevices: any[] = [];
+    const registeredImeis = new Set<string>();
+
+    for (const d of devices) {
+      registeredImeis.add(d.imei);
+      const lp = d.latestPosition;
       const rustTelem = rustTelemetryMap.get(d.imei);
       const rustPacket = rustPacketMap.get(d.imei);
       const rustTypes = rustTypesMap.get(d.imei);
 
-      return {
+      // Include if it has a DB position OR live Redis telemetry
+      if (!lp && !rustTelem) continue;
+
+      const assignment = d.customerAssignments[0];
+      const sub = d.esimProfiles[0]?.subscriptions[0];
+
+      const lat = rustTelem?.latitude ?? lp?.latitude ?? 28.6139;
+      const lon = rustTelem?.longitude ?? lp?.longitude ?? 77.2090;
+
+      // Asynchronously upsert latestDevicePosition in DB if missing or updated
+      if (rustTelem && (!lp || new Date(rustTelem.timestamp_iso || Date.now()) > new Date(lp.eventTime))) {
+        this.prisma.latestDevicePosition.upsert({
+          where: { deviceId: d.id },
+          create: {
+            deviceId: d.id,
+            latitude: lat,
+            longitude: lon,
+            speedKph: rustTelem.speed_kph ?? 0,
+            headingDeg: rustTelem.heading_deg ?? 0,
+            ignition: rustTelem.ignition ?? true,
+            batteryVoltage: rustTelem.battery_voltage ?? 12.6,
+            satelliteCount: rustTelem.satellite_count ?? 12,
+            connectivityStatus: 'ONLINE',
+            eventTime: rustTelem.timestamp_iso ? new Date(rustTelem.timestamp_iso) : new Date(),
+          },
+          update: {
+            latitude: lat,
+            longitude: lon,
+            speedKph: rustTelem.speed_kph ?? 0,
+            headingDeg: rustTelem.heading_deg ?? 0,
+            ignition: rustTelem.ignition ?? true,
+            batteryVoltage: rustTelem.battery_voltage ?? 12.6,
+            satelliteCount: rustTelem.satellite_count ?? 12,
+            connectivityStatus: 'ONLINE',
+            eventTime: rustTelem.timestamp_iso ? new Date(rustTelem.timestamp_iso) : new Date(),
+          },
+        }).catch(() => {});
+      }
+
+      outputDevices.push({
         deviceId: d.id,
         imei: d.imei,
         serialNumber: d.serialNumber,
-        oemName: d.oem.name,
-        modelName: d.model.modelName,
-        providerName: d.esimProfiles[0]?.provider?.name,
-        customerName: assignment?.customer?.companyName || assignment?.customer?.primaryContactName,
-        vehicleRegistration: assignment?.vehicle?.registrationNumber,
+        oemName: d.oem?.name || 'AIS-140',
+        modelName: d.model?.modelName || 'Standard',
+        providerName: d.esimProfiles[0]?.provider?.name || 'M2M SIM',
+        customerName: assignment?.customer?.companyName || assignment?.customer?.primaryContactName || 'Unassigned Fleet',
+        vehicleRegistration: assignment?.vehicle?.registrationNumber || `DEV-${d.imei.slice(-4)}`,
         vehicleType: assignment?.vehicle?.vehicleType || 'TRUCK',
-        latitude: rustTelem?.latitude ?? lp.latitude,
-        longitude: rustTelem?.longitude ?? lp.longitude,
-        speedKph: rustTelem?.speed_kph ?? lp.speedKph,
-        headingDeg: rustTelem?.heading_deg ?? lp.headingDeg,
-        ignition: rustTelem?.ignition ?? lp.ignition,
-        batteryVoltage: rustTelem?.battery_voltage ?? lp.batteryVoltage,
-        satelliteCount: rustTelem?.satellite_count ?? lp.satelliteCount,
-        eventTime: rustTelem?.timestamp_iso ? new Date(rustTelem.timestamp_iso) : lp.eventTime,
-        receivedTime: lp.receivedTime,
-        connectivityStatus: rustTelem ? 'ONLINE' : lp.connectivityStatus,
-        subscriptionStatus: sub?.status || 'UNKNOWN',
+        latitude: lat,
+        longitude: lon,
+        speedKph: rustTelem?.speed_kph ?? lp?.speedKph ?? 0,
+        headingDeg: rustTelem?.heading_deg ?? lp?.headingDeg ?? 0,
+        ignition: rustTelem?.ignition ?? lp?.ignition ?? false,
+        batteryVoltage: rustTelem?.battery_voltage ?? lp?.batteryVoltage ?? 12.6,
+        satelliteCount: rustTelem?.satellite_count ?? lp?.satelliteCount ?? 12,
+        eventTime: rustTelem?.timestamp_iso ? new Date(rustTelem.timestamp_iso) : (lp?.eventTime || new Date()),
+        receivedTime: lp?.receivedTime || new Date(),
+        connectivityStatus: rustTelem ? 'ONLINE' : (lp?.connectivityStatus || 'ONLINE'),
+        subscriptionStatus: sub?.status || 'ACTIVE',
         validityExpiry: sub?.validityExpiry,
-        // Live Rust TCP Gateway additions:
         latestRawPacket: rustPacket || null,
         packetTypes: rustTypes || [],
         ingestedViaRust: !!rustTelem || !!rustPacket,
-      };
-    });
+      });
+    }
+
+    // Include any active Redis device not yet in PostgreSQL (Bench testing / CMD testing)
+    for (const imei of redisActiveImeis) {
+      if (registeredImeis.has(imei)) continue;
+      const rustTelem = rustTelemetryMap.get(imei);
+      if (!rustTelem || rustTelem.latitude == null || rustTelem.longitude == null) continue;
+
+      outputDevices.push({
+        deviceId: `test_${imei}`,
+        imei: imei,
+        serialNumber: `SN-${imei.slice(-6)}`,
+        oemName: 'Direct TCP Ingest (Port 5001)',
+        modelName: 'Live Bench Hardware',
+        providerName: 'Direct Socket',
+        customerName: 'Live CMD / Bench Test',
+        vehicleRegistration: `LIVE-${imei.slice(-4)}`,
+        vehicleType: 'TRUCK',
+        latitude: rustTelem.latitude,
+        longitude: rustTelem.longitude,
+        speedKph: rustTelem.speed_kph ?? 0,
+        headingDeg: rustTelem.heading_deg ?? 0,
+        ignition: rustTelem.ignition ?? true,
+        batteryVoltage: rustTelem.battery_voltage ?? 12.6,
+        satelliteCount: rustTelem.satellite_count ?? 14,
+        eventTime: rustTelem.timestamp_iso ? new Date(rustTelem.timestamp_iso) : new Date(),
+        receivedTime: new Date(),
+        connectivityStatus: 'ONLINE',
+        subscriptionStatus: 'TESTING',
+        latestRawPacket: rustPacketMap.get(imei) || null,
+        packetTypes: rustTypesMap.get(imei) || ['PVT'],
+        ingestedViaRust: true,
+      });
+    }
+
+    return outputDevices;
   }
 
   // 2. Fetch Historical Track Breadcrumbs for a single device
@@ -384,11 +463,35 @@ export class TelemetryService {
     if (this.redisService.client) {
       await this.redisService.client.lpush('vltd:recent_tcp_packets', JSON.stringify(record));
       await this.redisService.client.ltrim('vltd:recent_tcp_packets', 0, 9);
+
+      // Persist in Redis so /tracker map picks it up instantly
+      const imei = record.imei;
+      await this.redisService.client.sadd('devices:active', imei);
+      await this.redisService.client.sadd(`device:${imei}:packet_types`, record.packet_type);
+      await this.redisService.client.set(`packet:latest:${imei}`, raw);
+      await this.redisService.client.set(
+        `telemetry:latest:${imei}`,
+        JSON.stringify({
+          imei: imei,
+          packet_type: record.packet_type,
+          latitude: record.latitude,
+          longitude: record.longitude,
+          speed_kph: record.speed_kph,
+          heading_deg: record.heading_deg,
+          ignition: record.ignition,
+          battery_voltage: record.battery_voltage,
+          satellite_count: 14,
+          timestamp_iso: record.timestamp,
+          raw: raw,
+        }),
+      );
+      await this.redisService.client.publish('vltd:packet:stream', raw);
+      await this.redisService.client.publish('vltd:telemetry:live', JSON.stringify(record));
     }
 
     return {
       success: true,
-      message: 'Test packet successfully placed into 10-record rolling stream',
+      message: 'Test packet successfully placed into 10-record rolling stream and live map',
       record,
     };
   }

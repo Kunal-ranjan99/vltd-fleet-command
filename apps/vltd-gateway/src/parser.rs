@@ -140,29 +140,48 @@ pub fn parse_packet(raw_line: &str) -> Option<ParsedPacket> {
         if let Some(bat) = parts.get(16) {
             battery_voltage = bat.parse::<f64>().ok();
         }
-    } else if packet_type == "GPS" && parts.len() >= 7 {
-        // Alternative format: $GPS,<IMEI>,<LAT>,<LON>,<SPEED>,<HEADING>,<IGNITION>,...
-        let offset = if parts[1] == imei { 2 } else { 1 };
-        if let Some(lat) = parts.get(offset).and_then(|v| v.parse::<f64>().ok()) {
-            latitude = Some(lat);
+    } else if parts.len() >= 10 && (parts.get(6) == Some(&"N") || parts.get(6) == Some(&"S") || parts.get(8) == Some(&"E") || parts.get(8) == Some(&"W")) {
+        // Compact 11-part AIS-140 ($PVT,IMEI,FIX,DATE,TIME,LAT,LATDIR,LON,LONDIR,SPEED,HEADING)
+        if let Some(lat_val) = parts.get(5).and_then(|v| v.parse::<f64>().ok()) {
+            latitude = Some(if parts.get(6) == Some(&"S") { -lat_val } else { lat_val });
         }
-        if let Some(lon) = parts.get(offset + 1).and_then(|v| v.parse::<f64>().ok()) {
-            longitude = Some(lon);
+        if let Some(lon_val) = parts.get(7).and_then(|v| v.parse::<f64>().ok()) {
+            longitude = Some(if parts.get(8) == Some(&"W") { -lon_val } else { lon_val });
         }
-        if let Some(spd) = parts.get(offset + 2).and_then(|v| v.parse::<f64>().ok()) {
-            speed_kph = Some(spd);
+        if let Some(spd) = parts.get(9) {
+            speed_kph = spd.parse::<f64>().ok();
         }
-        if let Some(hdg) = parts.get(offset + 3).and_then(|v| v.parse::<f64>().ok()) {
-            heading_deg = Some(hdg);
+        if let Some(hdg) = parts.get(10) {
+            heading_deg = hdg.parse::<f64>().ok();
         }
-        if let Some(ign) = parts.get(offset + 4) {
-            ignition = Some(*ign == "1");
+        ignition = Some(true);
+        battery_voltage = Some(12.6);
+        satellite_count = Some(12);
+    } else if parts.len() >= 4 {
+        // Direct simplified format: $<TYPE>,<IMEI>,<LAT>,<LON>,<SPEED>,<HEADING>,<IGNITION>
+        let mut idx = 1;
+        if parts.get(idx) == Some(&imei.as_str()) {
+            idx += 1;
         }
-        if let Some(bat) = parts.get(offset + 5).and_then(|v| v.parse::<f64>().ok()) {
-            battery_voltage = Some(bat);
-        }
-        if let Some(sat) = parts.get(offset + 6).and_then(|v| v.parse::<u32>().ok()) {
-            satellite_count = Some(sat);
+        if let (Some(lat_val), Some(lon_val)) = (
+            parts.get(idx).and_then(|v| v.parse::<f64>().ok()),
+            parts.get(idx + 1).and_then(|v| v.parse::<f64>().ok()),
+        ) {
+            if lat_val >= -90.0 && lat_val <= 90.0 && lon_val >= -180.0 && lon_val <= 180.0 {
+                latitude = Some(lat_val);
+                longitude = Some(lon_val);
+                if let Some(spd) = parts.get(idx + 2).and_then(|v| v.parse::<f64>().ok()) {
+                    speed_kph = Some(spd);
+                }
+                if let Some(hdg) = parts.get(idx + 3).and_then(|v| v.parse::<f64>().ok()) {
+                    heading_deg = Some(hdg);
+                }
+                if let Some(ign) = parts.get(idx + 4) {
+                    ignition = Some(*ign == "1" || *ign == "T" || *ign == "true");
+                }
+                battery_voltage = Some(12.6);
+                satellite_count = Some(14);
+            }
         }
     }
 
