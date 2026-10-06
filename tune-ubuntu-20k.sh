@@ -35,6 +35,28 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 # ------------------------------------------------------------------------------
+# 0. ENSURE ADEQUATE SWAP MEMORY (PREVENTS OOM DURING BUILDS & 20k LOADS)
+# ------------------------------------------------------------------------------
+TOTAL_SWAP=$(free -m | awk '/^Swap:/ {print $2}' || echo "0")
+if [ "${TOTAL_SWAP:-0}" -lt 2000 ]; then
+    echo -e "${YELLOW}>> Low/No SWAP detected (${TOTAL_SWAP:-0}MB). Creating 4GB swapfile for compilation stability...${NC}"
+    if [ ! -f /swapfile ]; then
+        (fallocate -l 4G /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count=4096 2>/dev/null) || true
+        if [ -f /swapfile ]; then
+            chmod 600 /swapfile
+            mkswap /swapfile >/dev/null 2>&1 || true
+            swapon /swapfile >/dev/null 2>&1 || true
+            if ! grep -q '/swapfile' /etc/fstab 2>/dev/null; then
+                echo '/swapfile none swap sw 0 0' >> /etc/fstab
+            fi
+            echo -e "${GREEN}✓ 4GB Swap created and enabled.${NC}"
+        fi
+    else
+        swapon /swapfile >/dev/null 2>&1 || true
+    fi
+fi
+
+# ------------------------------------------------------------------------------
 # 1. LINUX KERNEL SYSCTL NETWORK & SOCKET TUNING
 # ------------------------------------------------------------------------------
 echo -e "${BLUE}[1/6] Applying 20,000+ Device Kernel & TCP Network Stack Optimizations...${NC}"
@@ -45,6 +67,9 @@ cat <<'EOF' > "$SYSCTL_CONF"
 # ==============================================================================
 # FleetCommand 20k Concurrent AIS-140 Telemetry Kernel Configuration
 # ==============================================================================
+
+# Swap priority (keep RAM focused on TCP sockets and DB caches)
+vm.swappiness = 10
 
 # File Descriptors: allow up to 2.09 million open files system-wide
 fs.file-max = 2097152

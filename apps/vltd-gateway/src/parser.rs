@@ -127,8 +127,8 @@ pub fn parse_packet(raw_line: &str) -> Option<ParsedPacket> {
     let mut mnc = None;
     let mut lac = None;
     let mut cell_id = None;
-    let mut digital_inputs = None;
-    let mut digital_outputs = None;
+    let digital_inputs = None;
+    let digital_outputs = None;
     let mut frame_number = None;
 
     // Check if this is the Standard AIS-140 Data Packet format:
