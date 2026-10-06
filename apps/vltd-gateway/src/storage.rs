@@ -12,14 +12,36 @@ pub struct TcpPacketRecord {
     pub timestamp: String,
     pub remote_addr: String,
     pub imei: String,
+    pub vehicle_reg_no: Option<String>,
+    pub header: String,
     pub packet_type: String,
+    pub vendor_id: Option<String>,
+    pub firmware_version: Option<String>,
     pub raw: String,
     pub speed_kph: Option<f64>,
     pub latitude: Option<f64>,
+    pub latitude_dir: Option<char>,
     pub longitude: Option<f64>,
+    pub longitude_dir: Option<char>,
     pub heading_deg: Option<f64>,
+    pub altitude: Option<f64>,
+    pub satellite_count: Option<u32>,
+    pub pdop: Option<f64>,
+    pub hdop: Option<f64>,
+    pub network_operator: Option<String>,
     pub ignition: Option<bool>,
+    pub main_power_status: Option<bool>,
+    pub main_input_voltage: Option<f64>,
     pub battery_voltage: Option<f64>,
+    pub emergency_status: Option<bool>,
+    pub tamper_alert: Option<char>,
+    pub gsm_signal_strength: Option<u32>,
+    pub mcc: Option<String>,
+    pub mnc: Option<String>,
+    pub lac: Option<String>,
+    pub cell_id: Option<String>,
+    pub frame_number: Option<String>,
+    pub packet_status_str: Option<String>,
     pub valid: bool,
 }
 
@@ -106,14 +128,36 @@ impl StorageManager {
             timestamp: chrono::Utc::now().to_rfc3339(),
             remote_addr: remote_addr.to_string(),
             imei: "UNKNOWN".to_string(),
+            vehicle_reg_no: None,
+            header: "RAW".to_string(),
             packet_type: "RAW".to_string(),
+            vendor_id: None,
+            firmware_version: None,
             raw: raw.to_string(),
             speed_kph: None,
             latitude: None,
+            latitude_dir: None,
             longitude: None,
+            longitude_dir: None,
             heading_deg: None,
+            altitude: None,
+            satellite_count: None,
+            pdop: None,
+            hdop: None,
+            network_operator: None,
             ignition: None,
+            main_power_status: None,
+            main_input_voltage: None,
             battery_voltage: None,
+            emergency_status: None,
+            tamper_alert: None,
+            gsm_signal_strength: None,
+            mcc: None,
+            mnc: None,
+            lac: None,
+            cell_id: None,
+            frame_number: None,
+            packet_status_str: None,
             valid: false,
         };
         self.record_recent_packet(&record).await;
@@ -127,21 +171,43 @@ impl StorageManager {
         let imei = &packet.imei;
         let raw = &packet.raw;
 
-        // 1. Record into recent 10-packet rolling stream
+        // 1. Record into recent 10-packet rolling stream with full fidelity
         let now_millis = chrono::Utc::now().timestamp_millis();
         let record = TcpPacketRecord {
             id: format!("pkt_{}", now_millis),
             timestamp: chrono::Utc::now().to_rfc3339(),
             remote_addr: remote_addr.to_string(),
             imei: packet.imei.clone(),
+            vehicle_reg_no: packet.vehicle_reg_no.clone(),
+            header: packet.header.clone(),
             packet_type: packet.packet_type.clone(),
+            vendor_id: packet.vendor_id.clone(),
+            firmware_version: packet.firmware_version.clone(),
             raw: packet.raw.clone(),
             speed_kph: packet.speed_kph,
             latitude: packet.latitude,
+            latitude_dir: packet.latitude_dir,
             longitude: packet.longitude,
+            longitude_dir: packet.longitude_dir,
             heading_deg: packet.heading_deg,
+            altitude: packet.altitude,
+            satellite_count: packet.satellite_count,
+            pdop: packet.pdop,
+            hdop: packet.hdop,
+            network_operator: packet.network_operator.clone(),
             ignition: packet.ignition,
+            main_power_status: packet.main_power_status,
+            main_input_voltage: packet.main_input_voltage,
             battery_voltage: packet.battery_voltage,
+            emergency_status: packet.emergency_status,
+            tamper_alert: packet.tamper_alert,
+            gsm_signal_strength: packet.gsm_signal_strength,
+            mcc: packet.mcc.clone(),
+            mnc: packet.mnc.clone(),
+            lac: packet.lac.clone(),
+            cell_id: packet.cell_id.clone(),
+            frame_number: packet.frame_number.clone(),
+            packet_status_str: packet.packet_status_str.clone(),
             valid: true,
         };
         self.record_recent_packet(&record).await;
@@ -173,17 +239,26 @@ impl StorageManager {
             let last_seen_key = format!("device:{}:last_seen", imei);
             let _: Result<(), _> = con.set(&last_seen_key, &packet.timestamp_iso).await;
 
-            // G. Packet-wise history list (strictly capped to 10 items to prevent log growth)
+            // G. Vehicle Registration lookup mapping (e.g. BR24GA1732 -> IMEI)
+            if let Some(ref reg) = packet.vehicle_reg_no {
+                let clean_reg = reg.trim().to_uppercase();
+                if !clean_reg.is_empty() {
+                    let reg_key = format!("vehicle:reg_to_imei:{}", clean_reg);
+                    let _: Result<(), _> = con.set(&reg_key, imei).await;
+                }
+            }
+
+            // H. Packet-wise history list (strictly capped to 10 items to prevent log growth)
             let history_type_key = format!("history:{}:{}", type_lower, imei);
             let _: Result<(), _> = con.lpush(&history_type_key, raw).await;
             let _: Result<(), _> = con.ltrim(&history_type_key, 0, 9).await;
 
-            // H. Overall history list (strictly capped to 10 items to prevent log growth)
+            // I. Overall history list (strictly capped to 10 items to prevent log growth)
             let history_latest_key = format!("history:latest:{}", imei);
             let _: Result<(), _> = con.lpush(&history_latest_key, raw).await;
             let _: Result<(), _> = con.ltrim(&history_latest_key, 0, 9).await;
 
-            // I. Parsed Telemetry JSON state
+            // J. Parsed Telemetry JSON state
             if let Ok(telemetry_json) = serde_json::to_string(packet) {
                 let telemetry_key = format!("telemetry:latest:{}", imei);
                 let _: Result<(), _> = con.set(&telemetry_key, &telemetry_json).await;
@@ -267,6 +342,18 @@ fn format_influx_line(packet: &ParsedPacket) -> String {
     }
     if let Some(bat) = packet.battery_voltage {
         fields.push(format!("battery={}", bat));
+    }
+    if let Some(mv) = packet.main_input_voltage {
+        fields.push(format!("main_voltage={}", mv));
+    }
+    if let Some(alt) = packet.altitude {
+        fields.push(format!("altitude={}", alt));
+    }
+    if let Some(sat) = packet.satellite_count {
+        fields.push(format!("satellites={}i", sat));
+    }
+    if let Some(gsm) = packet.gsm_signal_strength {
+        fields.push(format!("gsm_signal={}i", gsm));
     }
 
     format!(

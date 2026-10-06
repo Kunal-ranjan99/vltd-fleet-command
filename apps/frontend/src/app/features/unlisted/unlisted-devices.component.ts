@@ -170,8 +170,8 @@ import { isValidImei } from '@vltd/shared';
                 <div>
                   <span class="text-slate-400 text-[10px] block font-sans">Coordinates:</span>
                   @if (device.latitude && device.longitude) {
-                    <span class="text-slate-800 dark:text-slate-200 font-semibold select-all">
-                      {{ device.latitude | number:'1.4-4' }}, {{ device.longitude | number:'1.4-4' }}
+                    <span class="text-slate-800 dark:text-slate-200 font-semibold font-mono select-all">
+                      {{ device.formattedCoordinates || (device.latitude + ',' + (device.latitudeDir || 'N') + ',' + device.longitude + ',' + (device.longitudeDir || 'E')) }}
                     </span>
                   } @else {
                     <span class="text-slate-400 italic">No GPS Fix</span>
@@ -305,8 +305,8 @@ export class UnlistedDevicesComponent implements OnInit, OnDestroy {
   injectTestDevice() {
     this.isInjecting.set(true);
     // Generate a fresh test IMEI
-    const testImei = '86024' + Math.floor(1000000000 + Math.random() * 9000000000).toString().slice(0, 10);
-    const packet = `$PVT,${testImei},1,28.6139,N,77.2090,E,46.5,180.0,061026,193000,1,12.6,0#`;
+    const testImei = '86832908' + Math.floor(1000000 + Math.random() * 8999999).toString();
+    const packet = `$PVT,TRAXINA,4.1.01,NR,02,L,${testImei},BR24GA1732,1,06102026,124951,25.616653,N,85.109353,E,42.5,091.11,24,023.6,01.0,00.6,airtel,1,1,24.1,4.3,0,C,21,405,52,0643,b05d,b054,643,17,178c,643,13,b059,643,11,0,0,0,0000,00,000107,2FDE*`;
 
     this.api.post<any>('telemetry/tcp-stream/test-packet', { packet }).subscribe({
       next: () => {

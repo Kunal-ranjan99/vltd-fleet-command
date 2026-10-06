@@ -11,15 +11,15 @@ export type AppThemeMode = 'dark' | 'light' | 'system';
 export class ThemeService {
   private readonly THEME_KEY = 'fleetcommand_theme_mode';
 
-  currentTheme = signal<AppThemeMode>('dark');
-  isDarkMode = signal<boolean>(true);
+  currentTheme = signal<AppThemeMode>('light');
+  isDarkMode = signal<boolean>(false);
 
   constructor() {
     this.initTheme();
   }
 
   async initTheme() {
-    let saved: AppThemeMode = 'dark';
+    let saved: AppThemeMode = 'light';
     try {
       const pref = await Preferences.get({ key: this.THEME_KEY });
       if (pref.value && (pref.value === 'dark' || pref.value === 'light' || pref.value === 'system')) {
@@ -86,7 +86,7 @@ export class ThemeService {
     // Update meta theme color
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
     if (metaThemeColor) {
-      metaThemeColor.setAttribute('content', isDark ? '#020617' : '#ffffff');
+      metaThemeColor.setAttribute('content', isDark ? '#0d1916' : '#f4f6f5');
     }
 
     // Programmatically configure Capacitor StatusBar
@@ -96,11 +96,11 @@ export class ThemeService {
         if (isDark) {
           // Dark status bar background with light text/icons
           await StatusBar.setStyle({ style: Style.Dark });
-          await StatusBar.setBackgroundColor({ color: '#020617' });
+          await StatusBar.setBackgroundColor({ color: '#0d1916' });
         } else {
           // Light status bar background with dark text/icons
           await StatusBar.setStyle({ style: Style.Light });
-          await StatusBar.setBackgroundColor({ color: '#ffffff' });
+          await StatusBar.setBackgroundColor({ color: '#f4f6f5' });
         }
       } catch (err) {
         console.warn('Capacitor StatusBar styling error:', err);

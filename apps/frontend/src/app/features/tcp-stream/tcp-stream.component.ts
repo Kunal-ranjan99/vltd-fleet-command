@@ -9,14 +9,23 @@ export interface TcpPacketItem {
   timestamp: string;
   remote_addr: string;
   imei: string;
+  vehicle_reg_no?: string;
   packet_type: string;
+  vendor_id?: string;
   raw: string;
   speed_kph?: number;
   latitude?: number;
+  latitude_dir?: string;
   longitude?: number;
+  longitude_dir?: string;
   heading_deg?: number;
+  altitude?: number;
+  satellite_count?: number;
   ignition?: boolean;
+  main_input_voltage?: number;
   battery_voltage?: number;
+  network_operator?: string;
+  gsm_signal_strength?: number;
   valid?: boolean;
 }
 
@@ -234,9 +243,14 @@ export interface TcpPacketItem {
                 <!-- Parsed Telemetry Attributes (If Available) -->
                 @if (pkt.latitude !== undefined && pkt.latitude !== null) {
                   <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono bg-slate-50 dark:bg-slate-800/40 px-3 py-1.5 rounded-lg border border-slate-200/70 dark:border-slate-800/70 text-slate-600 dark:text-slate-300">
-                    <span class="flex items-center gap-1">
-                      📍 <strong>Coords:</strong> {{ pkt.latitude | number:'1.4-4' }}°N, {{ pkt.longitude | number:'1.4-4' }}°E
+                    <span class="flex items-center gap-1 font-bold text-indigo-600 dark:text-indigo-400">
+                      📍 <strong>Coords:</strong> {{ pkt.latitude | number:'1.6-6' }},{{ pkt.latitude_dir || 'N' }},{{ pkt.longitude | number:'1.6-6' }},{{ pkt.longitude_dir || 'E' }}
                     </span>
+                    @if (pkt.vehicle_reg_no) {
+                      <span class="flex items-center gap-1 text-slate-900 dark:text-white font-bold">
+                        🚛 {{ pkt.vehicle_reg_no }}
+                      </span>
+                    }
                     <span class="flex items-center gap-1">
                       ⚡ <strong>Speed:</strong> {{ pkt.speed_kph || 0 }} km/h
                     </span>
@@ -246,9 +260,29 @@ export interface TcpPacketItem {
                         {{ pkt.ignition ? 'ON' : 'OFF' }}
                       </span>
                     </span>
+                    @if (pkt.main_input_voltage) {
+                      <span class="flex items-center gap-1">
+                        🔋 <strong>Main:</strong> {{ pkt.main_input_voltage }}V
+                      </span>
+                    }
                     @if (pkt.battery_voltage) {
                       <span class="flex items-center gap-1">
-                        🔋 <strong>Battery:</strong> {{ pkt.battery_voltage }}V
+                        📱 <strong>Device:</strong> {{ pkt.battery_voltage }}V
+                      </span>
+                    }
+                    @if (pkt.satellite_count) {
+                      <span class="flex items-center gap-1">
+                        🛰️ <strong>Sats:</strong> {{ pkt.satellite_count }}
+                      </span>
+                    }
+                    @if (pkt.altitude) {
+                      <span class="flex items-center gap-1">
+                        🏔️ <strong>Alt:</strong> {{ pkt.altitude }}m
+                      </span>
+                    }
+                    @if (pkt.network_operator) {
+                      <span class="flex items-center gap-1 uppercase">
+                        📶 {{ pkt.network_operator }} ({{ pkt.gsm_signal_strength || 21 }}/31)
                       </span>
                     }
                   </div>
@@ -332,9 +366,9 @@ export class TcpStreamComponent implements OnInit, OnDestroy {
 
   sendTestPacket() {
     this.injecting.set(true);
-    const sampleImei = `86024000${String(Math.floor(1000000 + Math.random() * 8999999))}`;
-    const sampleSpeed = Math.floor(30 + Math.random() * 50);
-    const samplePacket = `$PVT,${sampleImei},1,28.6139,N,77.2090,E,${sampleSpeed},180,061026,192412,1,12.6,0#`;
+    const sampleImei = `86832908${String(Math.floor(1000000 + Math.random() * 8999999))}`;
+    const sampleSpeed = (Math.floor(10 + Math.random() * 600) / 10).toFixed(1);
+    const samplePacket = `$PVT,TRAXINA,4.1.01,NR,02,L,${sampleImei},BR24GA1732,1,06102026,124951,25.616653,N,85.109353,E,${sampleSpeed},091.11,24,023.6,01.0,00.6,airtel,1,1,24.1,4.3,0,C,21,405,52,0643,b05d,b054,643,17,178c,643,13,b059,643,11,0,0,0,0000,00,000107,2FDE*`;
 
     this.api.post('telemetry/tcp-stream/test-packet', { packet: samplePacket })
       .subscribe({
@@ -358,7 +392,7 @@ export class TcpStreamComponent implements OnInit, OnDestroy {
   }
 
   copyTerminalCommand() {
-    const cmd = `echo '$PVT,860240001000999,1,28.6139,N,77.2090,E,45.2,180.0,061026,192412,1,12.6,0#' | nc -w1 localhost 5001`;
+    const cmd = `echo '$PVT,TRAXINA,4.1.01,NR,02,H,868329087775858,BR24GA1732,1,06102026,124951,25.616653,N,85.109353,E,0.2,091.11,24,023.6,01.0,00.6,airtel,0,1,24.1,4.3,0,C,21,405,52,0643,b05d,b054,643,17,178c,643,13,b059,643,11,0,0,0,0000,00,000107,2FDE*' | nc -w1 localhost 5001`;
     if (navigator?.clipboard) {
       navigator.clipboard.writeText(cmd);
       this.toast.success('Terminal netcat command copied to clipboard.');

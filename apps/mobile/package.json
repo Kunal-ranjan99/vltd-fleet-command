@@ -9,7 +9,8 @@
     "build": "ng build --configuration production",
     "watch": "ng build --watch --configuration development",
     "cap:sync": "cap sync",
-    "cap:android": "cap open android"
+    "cap:android": "cap open android",
+    "android:prepare": "npm run build && cap sync android"
   },
   "dependencies": {
     "@angular/animations": "^19.0.0",

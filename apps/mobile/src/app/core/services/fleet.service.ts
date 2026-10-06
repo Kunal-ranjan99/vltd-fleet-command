@@ -13,11 +13,28 @@ export interface MobileDevicePosition {
   providerName?: string;
   latitude: number;
   longitude: number;
+  latitudeDir?: string;
+  longitudeDir?: string;
+  formattedCoordinates?: string;
   speedKph: number;
   headingDeg: number;
   ignition: boolean | null;
   batteryVoltage?: number;
+  mainInputVoltage?: number;
+  internalBatteryVoltage?: number;
   satelliteCount?: number;
+  altitude?: number;
+  pdop?: number;
+  hdop?: number;
+  networkOperator?: string;
+  mainPowerStatus?: boolean;
+  emergencyStatus?: boolean;
+  tamperAlert?: string;
+  gsmSignalStrength?: number;
+  packetStatus?: string;
+  packetType?: string;
+  vendorId?: string;
+  firmwareVersion?: string;
   connectivityStatus: 'ONLINE' | 'STALE' | 'OFFLINE';
   movementStatus: 'MOVING' | 'IDLE' | 'STOPPED';
   category: 'MOVING' | 'IDLE' | 'STOPPED' | 'OFFLINE';
@@ -151,6 +168,12 @@ export class FleetService {
       statusSummary = `Online · ${movementStatus === 'MOVING' ? speed + ' km/h' : movementStatus}`;
     }
 
+    const lat = raw.latitude !== undefined && raw.latitude !== null ? Number(raw.latitude) : 0;
+    const lon = raw.longitude !== undefined && raw.longitude !== null ? Number(raw.longitude) : 0;
+    const latDir = raw.latitudeDir || (lat >= 0 ? 'N' : 'S');
+    const lonDir = raw.longitudeDir || (lon >= 0 ? 'E' : 'W');
+    const formattedCoords = raw.formattedCoordinates || `${Math.abs(lat).toFixed(6)},${latDir},${Math.abs(lon).toFixed(6)},${lonDir}`;
+
     return {
       deviceId: raw.deviceId || raw.id,
       imei: raw.imei,
@@ -160,13 +183,30 @@ export class FleetService {
       oemName: raw.oemName || 'AIS-140 OEM',
       modelName: raw.modelName || 'Standard',
       providerName: raw.providerName || 'M2M SIM',
-      latitude: raw.latitude !== undefined && raw.latitude !== null ? Number(raw.latitude) : 0,
-      longitude: raw.longitude !== undefined && raw.longitude !== null ? Number(raw.longitude) : 0,
+      latitude: lat,
+      longitude: lon,
+      latitudeDir: latDir,
+      longitudeDir: lonDir,
+      formattedCoordinates: formattedCoords,
       speedKph: speed,
       headingDeg: raw.headingDeg !== undefined && raw.headingDeg !== null ? Number(raw.headingDeg) : 0,
       ignition,
       batteryVoltage: raw.batteryVoltage !== undefined && raw.batteryVoltage !== null ? Number(raw.batteryVoltage) : undefined,
+      mainInputVoltage: raw.mainInputVoltage !== undefined && raw.mainInputVoltage !== null ? Number(raw.mainInputVoltage) : undefined,
+      internalBatteryVoltage: raw.internalBatteryVoltage !== undefined && raw.internalBatteryVoltage !== null ? Number(raw.internalBatteryVoltage) : raw.batteryVoltage,
       satelliteCount: raw.satelliteCount !== undefined && raw.satelliteCount !== null ? Number(raw.satelliteCount) : undefined,
+      altitude: raw.altitude !== undefined && raw.altitude !== null ? Number(raw.altitude) : undefined,
+      pdop: raw.pdop !== undefined && raw.pdop !== null ? Number(raw.pdop) : undefined,
+      hdop: raw.hdop !== undefined && raw.hdop !== null ? Number(raw.hdop) : undefined,
+      networkOperator: raw.networkOperator || raw.providerName,
+      mainPowerStatus: raw.mainPowerStatus,
+      emergencyStatus: raw.emergencyStatus,
+      tamperAlert: raw.tamperAlert,
+      gsmSignalStrength: raw.gsmSignalStrength !== undefined && raw.gsmSignalStrength !== null ? Number(raw.gsmSignalStrength) : undefined,
+      packetStatus: raw.packetStatus,
+      packetType: raw.packetType,
+      vendorId: raw.vendorId,
+      firmwareVersion: raw.firmwareVersion,
       connectivityStatus,
       movementStatus,
       category,

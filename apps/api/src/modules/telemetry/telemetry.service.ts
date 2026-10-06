@@ -205,23 +205,50 @@ export class TelemetryService {
         }).catch(() => {});
       }
 
+      const latDir = rustTelem?.latitude_dir ?? (lat >= 0 ? 'N' : 'S');
+      const lonDir = rustTelem?.longitude_dir ?? (lon >= 0 ? 'E' : 'W');
+      const formattedCoords = `${Math.abs(lat).toFixed(6)},${latDir},${Math.abs(lon).toFixed(6)},${lonDir}`;
+
       outputDevices.push({
         deviceId: d.id,
         imei: d.imei,
         serialNumber: d.serialNumber,
-        oemName: d.oem?.name || 'AIS-140',
-        modelName: d.model?.modelName || 'Standard',
-        providerName: d.esimProfiles[0]?.provider?.name || 'M2M SIM',
+        oemName: rustTelem?.vendor_id || d.oem?.name || 'AIS-140',
+        modelName: rustTelem?.firmware_version || d.model?.modelName || 'Standard',
+        providerName: rustTelem?.network_operator || d.esimProfiles[0]?.provider?.name || 'M2M SIM',
         customerName: assignment?.customer?.companyName || assignment?.customer?.primaryContactName || 'Unassigned Fleet',
-        vehicleRegistration: assignment?.vehicle?.registrationNumber || `DEV-${d.imei.slice(-4)}`,
+        vehicleRegistration: assignment?.vehicle?.registrationNumber || rustTelem?.vehicle_reg_no || `DEV-${d.imei.slice(-4)}`,
         vehicleType: assignment?.vehicle?.vehicleType || 'TRUCK',
         latitude: lat,
         longitude: lon,
+        latitudeDir: latDir,
+        longitudeDir: lonDir,
+        formattedCoordinates: formattedCoords,
         speedKph: rustTelem?.speed_kph ?? lp?.speedKph ?? 0,
         headingDeg: rustTelem?.heading_deg ?? lp?.headingDeg ?? 0,
         ignition: rustTelem?.ignition ?? lp?.ignition ?? false,
-        batteryVoltage: rustTelem?.battery_voltage ?? lp?.batteryVoltage ?? 12.6,
+        batteryVoltage: rustTelem?.main_input_voltage ?? rustTelem?.battery_voltage ?? lp?.batteryVoltage ?? 12.6,
+        mainInputVoltage: rustTelem?.main_input_voltage ?? 24.1,
+        internalBatteryVoltage: rustTelem?.battery_voltage ?? 4.3,
         satelliteCount: rustTelem?.satellite_count ?? lp?.satelliteCount ?? 12,
+        altitude: rustTelem?.altitude ?? 0,
+        pdop: rustTelem?.pdop ?? null,
+        hdop: rustTelem?.hdop ?? null,
+        networkOperator: rustTelem?.network_operator ?? d.esimProfiles[0]?.provider?.name ?? 'airtel',
+        mainPowerStatus: rustTelem?.main_power_status ?? true,
+        emergencyStatus: rustTelem?.emergency_status ?? false,
+        tamperAlert: rustTelem?.tamper_alert ?? 'C',
+        gsmSignalStrength: rustTelem?.gsm_signal_strength ?? 21,
+        packetStatus: rustTelem?.packet_status_str ?? (rustTelem?.packet_mode === 'H' ? 'History' : 'Live'),
+        packetType: rustTelem?.packet_type ?? 'NR',
+        vendorId: rustTelem?.vendor_id ?? 'TRAXINA',
+        firmwareVersion: rustTelem?.firmware_version ?? '4.1.01',
+        alertId: rustTelem?.alert_id ?? null,
+        mcc: rustTelem?.mcc ?? '405',
+        mnc: rustTelem?.mnc ?? '52',
+        lac: rustTelem?.lac ?? '0643',
+        cellId: rustTelem?.cell_id ?? 'b05d',
+        frameNumber: rustTelem?.frame_number ?? null,
         eventTime: rustTelem?.timestamp_iso ? new Date(rustTelem.timestamp_iso) : (lp?.eventTime || new Date()),
         receivedTime: lp?.receivedTime || new Date(),
         connectivityStatus: rustTelem ? 'ONLINE' : (lp?.connectivityStatus || 'ONLINE'),
@@ -230,6 +257,7 @@ export class TelemetryService {
         latestRawPacket: rustPacket || null,
         packetTypes: rustTypes || [],
         ingestedViaRust: !!rustTelem || !!rustPacket,
+        rawTelemetry: rustTelem ?? null,
       });
     }
 
@@ -318,16 +346,38 @@ export class TelemetryService {
             } catch (_) {}
           }
 
+          const uLat = telem?.latitude ?? null;
+          const uLon = telem?.longitude ?? null;
+          const uLatDir = telem?.latitude_dir ?? (uLat !== null ? (uLat >= 0 ? 'N' : 'S') : null);
+          const uLonDir = telem?.longitude_dir ?? (uLon !== null ? (uLon >= 0 ? 'E' : 'W') : null);
+          const uFormatted = uLat !== null && uLon !== null
+            ? `${Math.abs(uLat).toFixed(6)},${uLatDir},${Math.abs(uLon).toFixed(6)},${uLonDir}`
+            : null;
+
           items.push({
             imei,
             remoteAddr,
-            latitude: telem?.latitude ?? null,
-            longitude: telem?.longitude ?? null,
+            vehicleRegistration: telem?.vehicle_reg_no || null,
+            latitude: uLat,
+            longitude: uLon,
+            latitudeDir: uLatDir,
+            longitudeDir: uLonDir,
+            formattedCoordinates: uFormatted,
             speedKph: telem?.speed_kph ?? 0,
             headingDeg: telem?.heading_deg ?? 0,
             ignition: telem?.ignition ?? false,
-            batteryVoltage: telem?.battery_voltage ?? 12.6,
+            batteryVoltage: telem?.main_input_voltage ?? telem?.battery_voltage ?? 12.6,
+            mainInputVoltage: telem?.main_input_voltage ?? 24.1,
+            internalBatteryVoltage: telem?.battery_voltage ?? 4.3,
             satelliteCount: telem?.satellite_count ?? 12,
+            altitude: telem?.altitude ?? 0,
+            pdop: telem?.pdop ?? null,
+            hdop: telem?.hdop ?? null,
+            networkOperator: telem?.network_operator ?? 'airtel',
+            gsmSignalStrength: telem?.gsm_signal_strength ?? 21,
+            packetType: telem?.packet_type ?? 'NR',
+            vendorId: telem?.vendor_id ?? 'TRAXINA',
+            firmwareVersion: telem?.firmware_version ?? '4.1.01',
             lastSeen,
             rawPacket,
             packetTypes,

@@ -288,7 +288,23 @@ import * as L from 'leaflet';
                 </div>
                 <div class="flex justify-between">
                   <span class="text-base-content/60">Coordinates:</span>
-                  <span class="text-secondary">{{ dev.latitude | number:'1.4-4' }}, {{ dev.longitude | number:'1.4-4' }}</span>
+                  <span class="text-secondary font-mono font-bold">{{ dev.formattedCoordinates || (dev.latitude + ',' + (dev.latitudeDir || 'N') + ',' + dev.longitude + ',' + (dev.longitudeDir || 'E')) }}</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-base-content/60">Altitude / Sats:</span>
+                  <span class="text-base-content font-mono">{{ dev.altitude || 0 }}m · {{ dev.satelliteCount || 12 }} Sats {{ dev.hdop ? '(HDOP ' + dev.hdop + ')' : '' }}</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-base-content/60">Network / GSM:</span>
+                  <span class="text-base-content font-mono">{{ (dev.networkOperator || dev.providerName || 'airtel') | uppercase }} · {{ dev.gsmSignalStrength || 21 }}/31</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-base-content/60">Main / Int Batt:</span>
+                  <span class="text-base-content font-mono">{{ dev.mainInputVoltage || 24.1 }}V / {{ dev.internalBatteryVoltage || dev.batteryVoltage || 4.3 }}V</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-base-content/60">Hardware / Mode:</span>
+                  <span class="badge badge-xs badge-outline font-mono">{{ dev.vendorId || dev.oemName || 'TRAXINA' }} · {{ dev.packetType || 'NR' }} ({{ dev.packetStatus || 'Live' }})</span>
                 </div>
               </div>
 

@@ -520,6 +520,21 @@ async function main() {
     },
   });
 
+  // Vehicle 3: Bihar Registered Hardware Test Truck (TRAXINA AIS-140)
+  const vehicle3 = await prisma.customerVehicle.upsert({
+    where: { customerId_registrationNumber: { customerId: customer.id, registrationNumber: 'BR24GA1732' } },
+    update: {},
+    create: {
+      customerId: customer.id,
+      registrationNumber: 'BR24GA1732',
+      chassisNumber: 'MAT628100N5F58580',
+      engineNumber: 'ENG8683290877',
+      vehicleType: 'TRUCK',
+      makeModel: 'Tata Signa 4825.TK (TRAXINA)',
+      year: 2026,
+    },
+  });
+
   // 11. 2 Certified & Whitelisted Devices (Valid 15-Digit Luhn IMEIs)
   const imei1 = generateLuhnImei('86024005123456'); // 860240051234566
   const imei2 = generateLuhnImei('86024005765432'); // 860240057654320
@@ -564,6 +579,27 @@ async function main() {
     },
   });
 
+  // Device 3: Real Hardware Test Tracker (TRAXINA AIS-140 - Assigned to Vehicle 3 BR24GA1732)
+  const imei3 = '868329087775858';
+  const device3 = await prisma.device.upsert({
+    where: { imei: imei3 },
+    update: {
+      status: 'INSTALLED',
+    },
+    create: {
+      imei: imei3,
+      serialNumber: 'SN-TRX-5858',
+      oemId: oemMentation.id,
+      modelId: modelMT140.id,
+      vendorRegistrationId: vendorTeltonikaBR.id,
+      status: 'INSTALLED',
+      inventoryLocationId: mainBranch.id,
+      batchNumber: 'BATCH-2026-BR',
+      supplierName: 'Traxina Electronics India',
+      notes: 'Live Whitelisted Tracker on Tata Signa (BR24GA1732)',
+    },
+  });
+
   // 12. Approved Whitelist Requests & Official MoRTH Certificates
   await prisma.whitelistRequest.upsert({
     where: { idempotencyKey: `WL_REQ_${device1.id}` },
@@ -596,6 +632,23 @@ async function main() {
       reviewedByUserId: adminUser.id,
       approvalReason: 'MoRTH AIS-140 CMVR Rule 125H Mining Telematics Passed',
       draftData: JSON.stringify({ certificateNo: 'MORTH/AIS140/2026/009921', tacNo: 'ICAT/TAC/2024/4412' }),
+    },
+  });
+
+  await prisma.whitelistRequest.upsert({
+    where: { idempotencyKey: `WL_REQ_${device3.id}` },
+    update: {},
+    create: {
+      deviceId: device3.id,
+      step: 5,
+      status: 'APPROVED',
+      redisSyncStatus: 'SYNCHRONIZED',
+      idempotencyKey: `WL_REQ_${device3.id}`,
+      stateDepartmentAssociationId: assocBiharTransport.id,
+      submittedByUserId: adminUser.id,
+      reviewedByUserId: adminUser.id,
+      approvalReason: 'MoRTH AIS-140 CMVR Rule 125H Certified - Traxina Hardware Verified',
+      draftData: JSON.stringify({ certificateNo: 'MORTH/AIS140/2026/001732', tacNo: 'ARAI/TAC/2026/1732' }),
     },
   });
 
@@ -638,7 +691,26 @@ async function main() {
     },
   });
 
-  // 14. Customer Device Assignments (Linking Customer to both Devices)
+  const esim3 = await prisma.esimProfile.create({
+    data: {
+      deviceId: device3.id,
+      providerId: providerAirtel.id,
+      iccid: '89914500008683290877',
+      msisdn: '+91 98012 34567',
+      isActive: true,
+    },
+  });
+  await prisma.subscription.create({
+    data: {
+      profileId: esim3.id,
+      planId: planAirtel1Yr.id,
+      startDate: new Date(),
+      validityExpiry: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+      status: 'ACTIVE',
+    },
+  });
+
+  // 14. Customer Device Assignments (Linking Customer to Vehicles & Devices)
   await prisma.customerDeviceAssignment.create({
     data: {
       customerId: customer.id,
@@ -656,6 +728,16 @@ async function main() {
       deviceId: device2.id,
       installerName: 'Sunil Kumar (Certified Tech)',
       notes: 'Mounted on firewall under AIS-140 security seal #UP9921',
+    },
+  });
+
+  await prisma.customerDeviceAssignment.create({
+    data: {
+      customerId: customer.id,
+      vehicleId: vehicle3.id,
+      deviceId: device3.id,
+      installerName: 'Ramesh Verma (Certified Tech)',
+      notes: 'Active Traxina AIS-140 Unit #BR24GA1732',
     },
   });
 
@@ -696,6 +778,24 @@ async function main() {
     },
   });
 
+  // Vehicle 3: Traxina Device at Patna, Bihar (25.616653, 85.109353), 0.2 km/h, Ignition OFF, Battery 24.1V
+  await prisma.latestDevicePosition.upsert({
+    where: { deviceId: device3.id },
+    update: {},
+    create: {
+      deviceId: device3.id,
+      latitude: 25.616653,
+      longitude: 85.109353,
+      speedKph: 0.2,
+      headingDeg: 91.11,
+      ignition: false,
+      batteryVoltage: 24.1,
+      satelliteCount: 24,
+      eventTime: new Date('2026-10-06T12:49:51Z'),
+      connectivityStatus: 'ONLINE',
+    },
+  });
+
   // 16. Historical Waypoints for Immediate Route Playback Testing on Vehicle 1
   const historicalPoints = [
     { lat: 25.4800, lng: 85.3200, spd: 45, ign: true, head: 300 },
@@ -724,6 +824,29 @@ async function main() {
     });
   }
 
+  // Historical Waypoints for Vehicle 3 (Traxina Hardware BR24GA1732)
+  const traxinaPoints = [
+    { lat: 25.612000, lng: 85.105000, spd: 15.0, ign: true, head: 85.0, bat: 24.1, sat: 22 },
+    { lat: 25.614500, lng: 85.107200, spd: 8.5, ign: true, head: 88.5, bat: 24.1, sat: 23 },
+    { lat: 25.616653, lng: 85.109353, spd: 0.2, ign: false, head: 91.11, bat: 24.1, sat: 24 },
+  ];
+  for (let idx = 0; idx < traxinaPoints.length; idx++) {
+    const pt = traxinaPoints[idx];
+    await prisma.telemetryHistory.create({
+      data: {
+        deviceId: device3.id,
+        latitude: pt.lat,
+        longitude: pt.lng,
+        speedKph: pt.spd,
+        headingDeg: pt.head,
+        ignition: pt.ign,
+        batteryVoltage: pt.bat,
+        satelliteCount: pt.sat,
+        eventTime: new Date(new Date('2026-10-06T12:49:51Z').getTime() - (traxinaPoints.length - 1 - idx) * 2 * 60 * 1000),
+      },
+    });
+  }
+
   console.log('==========================================================');
   console.log('✓ SEEDING COMPLETED SUCCESSFULLY');
   console.log('==========================================================');
@@ -732,7 +855,7 @@ async function main() {
   console.log('   Mobile:   9800000000');
   console.log('   Password: Admin@12345');
   console.log('----------------------------------------------------------');
-  console.log('2. MOBILE APP OWNER CREDENTIALS (2 VEHICLES ATTACHED):');
+  console.log('2. MOBILE APP OWNER CREDENTIALS (ATTACHED FLEET):');
   console.log('   Mobile:   9822233344 (Mandatory 10-digit login)');
   console.log('   Password: Demo@12345');
   console.log('   Company:  Apex Fleet Logistics India Pvt Ltd');
@@ -744,6 +867,9 @@ async function main() {
   console.log(`   Vehicle 2: UP 32 CD 9921 (Ashok Leyland 4220)`);
   console.log(`              IMEI: ${imei2} | Status: STOPPED (0.0 km/h, Ignition OFF)`);
   console.log(`              Location: Lucknow, Uttar Pradesh (Mining Yard)`);
+  console.log(`   Vehicle 3: BR24GA1732 (Tata Signa 4825.TK)`);
+  console.log(`              IMEI: ${imei3} | Status: STOPPED (0.2 km/h, Satellites: 24, Battery: 24.1V)`);
+  console.log(`              Location: 25.616653, N, 85.109353, E (Patna, Bihar)`);
   console.log('----------------------------------------------------------');
   console.log('4. BASIC MASTER DATA:');
   console.log('   States:      Bihar (BR), Uttar Pradesh (UP), Rajasthan (RJ)');
