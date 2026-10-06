@@ -167,9 +167,9 @@ import { ToastService } from '../../core/services/toast.service';
 
       <!-- Bottom Server Connection Badge -->
       <div class="pb-safe text-center z-10 pb-4">
-        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono bg-slate-900 border border-white/10 text-slate-400">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono bg-slate-900/90 border border-white/10 text-slate-400">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-          Connected: http://98.130.113.96/api
+          Fleet Telematics Cloud • Online
         </span>
       </div>
     </div>

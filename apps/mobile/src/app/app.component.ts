@@ -1,7 +1,9 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterOutlet } from '@angular/router';
 import { ToastService } from './core/services/toast.service';
+import { StatusBar, Style } from '@capacitor/status-bar';
+import { Capacitor } from '@capacitor/core';
 
 @Component({
   selector: 'app-root',
@@ -79,6 +81,18 @@ import { ToastService } from './core/services/toast.service';
     }
   `]
 })
-export class AppComponent {
+export class AppComponent implements OnInit {
   toastService = inject(ToastService);
+
+  async ngOnInit() {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await StatusBar.setStyle({ style: Style.Dark });
+        await StatusBar.setBackgroundColor({ color: '#020617' });
+        await StatusBar.setOverlaysWebView({ overlay: false });
+      } catch (err) {
+        console.warn('Native StatusBar initialization skipped on web', err);
+      }
+    }
+  }
 }
