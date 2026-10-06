@@ -10,7 +10,7 @@ import { ToastService } from '../../core/services/toast.service';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterModule],
   template: `
-    <div class="min-h-full flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans pb-16 select-none transition-colors duration-200">
+    <div class="min-h-full flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans pb-32 select-none transition-colors duration-200">
       <!-- Fixed Sticky Header -->
       <div class="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border-b border-slate-200 dark:border-white/10 pt-safe px-4 pb-3 shadow-sm dark:shadow-xl space-y-3 transition-colors duration-200">
         <!-- Brand & Quick Action Bar -->

@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable, tap } from 'rxjs';
+import { Observable, of, tap } from 'rxjs';
 import { ApiService } from './api.service';
 
 export interface MobileDevicePosition {
@@ -64,6 +64,13 @@ export class FleetService {
   idleCount = signal<number>(0);
   stoppedCount = signal<number>(0);
   offlineCount = signal<number>(0);
+
+  ensureDevicesLoaded(): Observable<any[]> {
+    if (this.devices().length > 0) {
+      return of(this.devices());
+    }
+    return this.loadLatestPositions();
+  }
 
   loadLatestPositions(): Observable<any[]> {
     this.isLoading.set(true);

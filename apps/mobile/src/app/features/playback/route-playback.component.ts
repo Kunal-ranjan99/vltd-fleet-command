@@ -88,6 +88,22 @@ export interface PlaybackWaypoint {
             </p>
 
             <div class="space-y-3 font-mono text-xs">
+              <!-- Target Vehicle Selector -->
+              <div class="space-y-1">
+                <label class="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">Target Vehicle</label>
+                <select
+                  [ngModel]="imei()"
+                  (ngModelChange)="onVehicleSelected($event)"
+                  class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-mono font-semibold focus:outline-none focus:border-indigo-500"
+                >
+                  @for (v of fleet.devices(); track v.deviceId) {
+                    <option [value]="v.imei" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white font-mono py-1">
+                      🚗 {{ v.vehicleRegistration || 'Unit' }} • IMEI: {{ v.imei }}
+                    </option>
+                  }
+                </select>
+              </div>
+
               <div>
                 <label class="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">From Date & Time</label>
                 <input
@@ -284,13 +300,41 @@ export class MobileRoutePlaybackComponent implements OnInit, AfterViewInit, OnDe
   }
 
   ngOnInit() {
-    const id = this.route.snapshot.paramMap.get('id') || '';
-    this.imei.set(id);
+    this.fleet.ensureDevicesLoaded().subscribe({
+      next: (devices) => {
+        let id = this.route.snapshot.paramMap.get('id') || '';
+        if (!id && devices.length > 0) {
+          id = devices[0].imei;
+          this.imei.set(id);
+        }
+        const existing = devices.find((d) => d.deviceId === id || d.imei === id);
+        if (existing) {
+          this.vehicle.set(existing);
+        }
+        if (id && this.points().length === 0) {
+          this.fetchLocationData();
+        }
+      },
+    });
 
-    const existing = this.fleet.devices().find((d) => d.deviceId === id || d.imei === id);
+    const id = this.route.snapshot.paramMap.get('id') || '';
+    if (id) {
+      this.imei.set(id);
+      const existing = this.fleet.devices().find((d) => d.deviceId === id || d.imei === id);
+      if (existing) {
+        this.vehicle.set(existing);
+      }
+    }
+  }
+
+  onVehicleSelected(newImei: string) {
+    if (!newImei || newImei === this.imei()) return;
+    this.imei.set(newImei);
+    const existing = this.fleet.devices().find((d) => d.deviceId === newImei || d.imei === newImei);
     if (existing) {
       this.vehicle.set(existing);
     }
+    this.fetchLocationData();
   }
 
   ngAfterViewInit() {

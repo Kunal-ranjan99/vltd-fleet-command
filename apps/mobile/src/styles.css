@@ -7,6 +7,13 @@
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
+  color-scheme: dark;
+}
+
+:root[data-theme="light"],
+html.light,
+body.light {
+  color-scheme: light;
 }
 
 html, body {
@@ -32,6 +39,120 @@ html, body {
 
 .mb-safe {
   margin-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+/* Bottom Tab Bar Clearance for Scrollable Pages */
+.page-bottom-clearance {
+  padding-bottom: max(7rem, calc(5rem + env(safe-area-inset-bottom))) !important;
+}
+
+/* =========================================================
+   UNIVERSAL DROPDOWN, SELECT & OPTION STYLING (HIGH CONTRAST)
+   Fixes invisible text on Android WebViews, iOS Safari & Chrome
+   ========================================================= */
+
+select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236366f1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 0.85rem center !important;
+  background-size: 1.1em !important;
+  padding-right: 2.5rem !important;
+  cursor: pointer;
+  min-height: 40px;
+}
+
+/* Select options in Light Mode: crisp white bg, dark text */
+select option {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  padding: 10px 14px !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+}
+
+/* Select options in Dark Mode: deep obsidian bg, pure bright text */
+.dark select option,
+html.dark select option,
+body.dark select option,
+:root[data-theme="dark"] select option {
+  background-color: #090d16 !important;
+  color: #f8fafc !important;
+  border-bottom: 1px solid #1e293b !important;
+}
+
+/* Highlighted & Checked option states */
+select option:checked,
+select option:hover {
+  background-color: #4f46e5 !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+.dark select option:checked,
+.dark select option:hover,
+:root[data-theme="dark"] select option:checked {
+  background-color: #4f46e5 !important;
+  color: #ffffff !important;
+}
+
+/* Disabled option styling */
+select option:disabled {
+  color: #94a3b8 !important;
+  background-color: #f8fafc !important;
+}
+.dark select option:disabled,
+:root[data-theme="dark"] select option:disabled {
+  color: #475569 !important;
+  background-color: #020617 !important;
+}
+
+/* Optgroup labels */
+select optgroup {
+  font-weight: 700 !important;
+  color: #6366f1 !important;
+  background-color: #f8fafc !important;
+  padding: 6px 10px !important;
+}
+.dark select optgroup,
+:root[data-theme="dark"] select optgroup {
+  color: #818cf8 !important;
+  background-color: #0f172a !important;
+}
+
+/* =========================================================
+   DATE, TIME & DATETIME-LOCAL PICKER STYLING
+   ========================================================= */
+
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"] {
+  color-scheme: light;
+  cursor: pointer;
+  min-height: 38px;
+}
+
+.dark input[type="date"],
+.dark input[type="datetime-local"],
+.dark input[type="time"],
+:root[data-theme="dark"] input[type="date"],
+:root[data-theme="dark"] input[type="datetime-local"],
+:root[data-theme="dark"] input[type="time"] {
+  color-scheme: dark;
+}
+
+/* Input placeholder text contrast */
+::placeholder {
+  color: #94a3b8 !important;
+  opacity: 1 !important;
+}
+.dark ::placeholder,
+:root[data-theme="dark"] ::placeholder {
+  color: #64748b !important;
+  opacity: 1 !important;
 }
 
 /* Glassmorphism Cards */

@@ -49,7 +49,7 @@ export interface ReportSummary {
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="min-h-full flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans pb-16 select-none transition-colors duration-200">
+    <div class="min-h-full flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans pb-32 select-none transition-colors duration-200">
       <!-- Fixed Sticky Filter Header (Hidden in Print) -->
       <div class="no-print sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-b border-slate-200 dark:border-white/10 pt-safe px-4 pb-3 shadow-sm dark:shadow-xl space-y-3">
         <!-- Header Title Bar -->
@@ -90,26 +90,49 @@ export interface ReportSummary {
         </div>
 
         <!-- Vehicle Selection Dropdown / IMEI Input -->
-        <div class="space-y-1">
-          <label class="block text-[10px] font-mono text-slate-500 dark:text-slate-400">Select Vehicle / Enter IMEI</label>
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <label class="block text-[11px] font-mono font-bold text-slate-700 dark:text-slate-300">
+              Select Fleet Vehicle <span class="text-indigo-500">*</span>
+            </label>
+            <span class="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+              {{ fleet.devices().length }} Units Available
+            </span>
+          </div>
+
           <div class="flex gap-2">
             <select
               [(ngModel)]="imei"
               (change)="onVehicleSelectChange()"
-              class="flex-1 px-3 py-2 bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:border-indigo-500"
+              class="flex-1 px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs text-slate-900 dark:text-white font-mono font-semibold focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 shadow-sm transition-all"
             >
-              <option value="">-- Choose Registered Vehicle --</option>
-              @for (v of fleet.devices(); track v.deviceId) {
-                <option [value]="v.imei">
-                  {{ v.vehicleRegistration }} ({{ v.imei }})
+              @if (fleet.isLoading() && fleet.devices().length === 0) {
+                <option value="" disabled selected class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">
+                  ⏳ Fetching fleet hardware units...
                 </option>
+              } @else if (fleet.devices().length === 0) {
+                <option value="" disabled selected class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">
+                  ❌ No devices assigned to account
+                </option>
+              } @else {
+                <option value="" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white font-sans font-normal">
+                  -- Choose Registered Vehicle --
+                </option>
+                @for (v of fleet.devices(); track v.deviceId) {
+                  <option
+                    [value]="v.imei"
+                    class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white font-mono font-semibold py-1.5"
+                  >
+                    🚗 {{ v.vehicleRegistration || 'Unit' }} • IMEI: {{ v.imei }} ({{ v.category || 'IDLE' }})
+                  </option>
+                }
               }
             </select>
             <input
               type="text"
               [(ngModel)]="imei"
               placeholder="Or Type IMEI"
-              class="w-32 px-3 py-2 bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:border-indigo-500"
+              class="w-32 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 shadow-sm"
             />
           </div>
         </div>
@@ -425,12 +448,21 @@ export class MobileReportsComponent implements OnInit, AfterViewInit, OnDestroy 
   }
 
   ngOnInit() {
+    this.fleet.ensureDevicesLoaded().subscribe({
+      next: (items) => {
+        const qImei = this.route.snapshot.queryParamMap.get('imei');
+        if (qImei) {
+          this.imei = qImei;
+        } else if (!this.imei && items && items.length > 0) {
+          this.imei = items[0].imei;
+        }
+      },
+    });
+
     this.route.queryParamMap.subscribe((params) => {
       const qImei = params.get('imei');
       if (qImei) {
         this.imei = qImei;
-      } else if (this.fleet.devices().length > 0 && !this.imei) {
-        this.imei = this.fleet.devices()[0].imei;
       }
     });
 

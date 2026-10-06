@@ -9,7 +9,7 @@ import { ToastService } from '../../core/services/toast.service';
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="min-h-full flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans pb-16 select-none transition-colors duration-200">
+    <div class="min-h-full flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans pb-32 select-none transition-colors duration-200">
       <!-- Top Sticky Header -->
       <div class="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-b border-slate-200 dark:border-white/10 pt-safe px-4 pb-3 shadow-sm dark:shadow-xl space-y-3">
         <div class="flex items-center justify-between">
@@ -124,36 +124,73 @@ import { ToastService } from '../../core/services/toast.service';
             </div>
 
             <!-- Vehicle Selection -->
-            <div class="space-y-1 font-mono text-xs">
-              <label class="block text-[10px] text-slate-500 dark:text-slate-400">Vehicle / Device Subject</label>
+            <div class="space-y-1.5 font-mono text-xs">
+              <div class="flex items-center justify-between">
+                <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                  Vehicle / Device Subject
+                </label>
+                <span class="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                  {{ fleet.devices().length }} Units Registered
+                </span>
+              </div>
               <select
                 [(ngModel)]="newTicket.deviceId"
-                class="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                class="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs text-slate-900 dark:text-white font-mono font-semibold focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 shadow-sm transition-all"
               >
-                <option value="">-- Select Vehicle (Optional) --</option>
-                @for (v of fleet.devices(); track v.deviceId) {
-                  <option [value]="v.deviceId">
-                    {{ v.vehicleRegistration }} (IMEI: {{ v.imei }})
+                @if (fleet.isLoading() && fleet.devices().length === 0) {
+                  <option value="" disabled selected class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">
+                    ⏳ Loading fleet vehicles...
                   </option>
+                } @else if (fleet.devices().length === 0) {
+                  <option value="" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">
+                    -- General Fleet Support (No Vehicle) --
+                  </option>
+                } @else {
+                  <option value="" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white font-sans font-normal">
+                    -- Select Vehicle (Optional) --
+                  </option>
+                  @for (v of fleet.devices(); track v.deviceId) {
+                    <option [value]="v.deviceId" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white font-mono font-semibold py-1.5">
+                      🚗 {{ v.vehicleRegistration || 'Unit' }} • IMEI: {{ v.imei }}
+                    </option>
+                  }
                 }
               </select>
             </div>
 
             <!-- Issue Category -->
-            <div class="space-y-1 font-mono text-xs">
-              <label class="block text-[10px] text-slate-500 dark:text-slate-400">Issue Category</label>
+            <div class="space-y-1.5 font-mono text-xs">
+              <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                Issue Category <span class="text-indigo-500">*</span>
+              </label>
               <select
                 [(ngModel)]="newTicket.category"
-                class="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                class="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs text-slate-900 dark:text-white font-mono font-semibold focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 shadow-sm transition-all"
               >
-                <option value="Device Offline / No GPS Packets">📡 Device Offline / No GPS Packets</option>
-                <option value="Emergency SOS / Panic Button Issue">🚨 Emergency SOS / Panic Button Issue</option>
-                <option value="Battery Power Cut / Wire Disconnection">⚡ Battery Power Cut / Wire Disconnection</option>
-                <option value="Ignition Signal Not Detected">🔑 Ignition Signal Not Detected</option>
-                <option value="Relay / Engine Immobilizer Fault">🛑 Relay / Engine Immobilizer Fault</option>
-                <option value="eSIM Data / Subscription Renewal">📶 eSIM Data / Subscription Renewal</option>
-                <option value="Fitment Inspection / Calibration">🔧 Fitment Inspection / Calibration</option>
-                <option value="General Query / Other Support">❓ General Query / Other Support</option>
+                <option value="Device Offline / No GPS Packets" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1">
+                  📡 Device Offline / No GPS Packets
+                </option>
+                <option value="Emergency SOS / Panic Button Issue" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1">
+                  🚨 Emergency SOS / Panic Button Issue
+                </option>
+                <option value="Battery Power Cut / Wire Disconnection" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1">
+                  ⚡ Battery Power Cut / Wire Disconnection
+                </option>
+                <option value="Ignition Signal Not Detected" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1">
+                  🔑 Ignition Signal Not Detected
+                </option>
+                <option value="Relay / Engine Immobilizer Fault" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1">
+                  🛑 Relay / Engine Immobilizer Fault
+                </option>
+                <option value="eSIM Data / Subscription Renewal" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1">
+                  📶 eSIM Data / Subscription Renewal
+                </option>
+                <option value="Fitment Inspection / Calibration" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1">
+                  🔧 Fitment Inspection / Calibration
+                </option>
+                <option value="General Query / Other Support" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-white py-1">
+                  ❓ General Query / Other Support
+                </option>
               </select>
             </div>
 
@@ -330,6 +367,7 @@ export class MobileServiceSupportComponent implements OnInit {
 
   ngOnInit() {
     this.loadTicketHistory();
+    this.fleet.ensureDevicesLoaded().subscribe();
   }
 
   loadTicketHistory() {
