@@ -115,6 +115,7 @@ async function main() {
     update: {
       fullName: 'System Administrator',
       passwordHash: adminPasswordHash,
+      phone: '9800000000',
       isActive: true,
     },
     create: {
@@ -123,7 +124,7 @@ async function main() {
       email: 'admin@fleetcommand.in',
       passwordHash: adminPasswordHash,
       fullName: 'System Administrator',
-      phone: '+91 98000 00000',
+      phone: '9800000000',
       isActive: true,
     },
   });
@@ -139,6 +140,7 @@ async function main() {
     update: {
       fullName: 'Fleet Operations Driver',
       passwordHash: driverPasswordHash,
+      phone: '9811122233',
       isActive: true,
     },
     create: {
@@ -147,7 +149,7 @@ async function main() {
       email: 'driver@fleetcommand.in',
       passwordHash: driverPasswordHash,
       fullName: 'Fleet Operations Driver',
-      phone: '+91 98111 22233',
+      phone: '9811122233',
       isActive: true,
     },
   });
@@ -163,6 +165,7 @@ async function main() {
     update: {
       fullName: 'Demo Fleet Manager',
       passwordHash: demoPasswordHash,
+      phone: '9822233344',
       isActive: true,
     },
     create: {
@@ -171,7 +174,7 @@ async function main() {
       email: 'demo@fleetcommand.in',
       passwordHash: demoPasswordHash,
       fullName: 'Demo Fleet Manager',
-      phone: '+91 98222 33344',
+      phone: '9822233344',
       isActive: true,
     },
   });
@@ -562,11 +565,11 @@ async function main() {
   }
 
   console.log('--- Database Bootstrapping Complete ---');
-  console.log('================================================================');
-  console.log('✓ MOBILE APP LOGIN CREDENTIALS:');
-  console.log('  1. Super Admin: admin@fleetcommand.in / Admin@12345');
-  console.log('  2. Driver User: driver@fleetcommand.in / Driver@12345');
-  console.log('  3. Demo User:   demo@fleetcommand.in   / Demo@12345');
+  console.log('✓ MOBILE APP LOGIN CREDENTIALS (MOBILE NUMBER LOGIN):');
+  console.log('  1. Driver User: Mobile: 9811122233 | Password: Driver@12345');
+  console.log('  2. Super Admin: Mobile: 9800000000 | Password: Admin@12345');
+  console.log('  3. Demo Owner:  Mobile: 9822233344 | Password: Demo@12345');
+  console.log('  (All accounts support 10-digit mobile number or official email)');
   console.log('----------------------------------------------------------------');
   console.log('✓ 2 WHITELISTED TEST VEHICLES INSTALLED:');
   console.log(`  1. Registration: MH 12 RN 4582 (Tata Prima 5530.S)`);

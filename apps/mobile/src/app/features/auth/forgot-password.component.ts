@@ -43,17 +43,25 @@ import { ToastService } from '../../core/services/toast.service';
           @if (!otpSent()) {
             <form (ngSubmit)="sendOtp()" class="space-y-4">
               <div class="space-y-1.5">
-                <label class="block text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-300">
-                  Registered Mobile / Email
+                <label class="block text-[11px] font-mono font-bold uppercase tracking-wider text-slate-200">
+                  Registered Mobile Number <span class="text-rose-400">*</span>
                 </label>
-                <input
-                  type="text"
-                  [(ngModel)]="identifier"
-                  name="identifier"
-                  required
-                  placeholder="+91 98765 43210 or user@fleet.in"
-                  class="w-full px-4 py-3 bg-slate-950/70 border border-slate-700/80 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-mono"
-                />
+                <div class="flex items-center rounded-xl bg-slate-950/80 border border-slate-700/80 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500 transition-all overflow-hidden">
+                  <div class="px-3 py-3 bg-slate-900/90 border-r border-slate-800 text-slate-300 font-mono text-xs flex items-center gap-1.5 shrink-0 select-none">
+                    <span class="text-sm">🇮🇳</span>
+                    <span class="font-bold text-white">+91</span>
+                  </div>
+                  <input
+                    type="tel"
+                    inputmode="numeric"
+                    maxlength="10"
+                    [(ngModel)]="identifier"
+                    name="identifier"
+                    required
+                    placeholder="10-digit mobile number"
+                    class="w-full px-3 py-3 bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none font-mono tracking-wider text-sm font-semibold"
+                  />
+                </div>
               </div>
 
               <button

@@ -6,7 +6,10 @@ import { ToastService } from './toast.service';
 
 export interface UserProfile {
   id: string;
-  email: string;
+  email?: string;
+  phone?: string;
+  mobile?: string;
+  fullName?: string;
   firstName?: string;
   lastName?: string;
   role: string;
@@ -50,14 +53,21 @@ export class AuthService {
     }
   }
 
-  login(credentials: { email: string; password: string }): Observable<any> {
-    return this.api.post<any>('auth/login', credentials).pipe(
+  login(credentials: { mobile?: string; phone?: string; email?: string; password: string }): Observable<any> {
+    const payload = {
+      mobile: credentials.mobile || credentials.phone,
+      phone: credentials.phone || credentials.mobile,
+      email: credentials.email,
+      password: credentials.password,
+    };
+    return this.api.post<any>('auth/login', payload).pipe(
       tap((res) => {
         if (res?.accessToken) {
           localStorage.setItem('fleetcommand_jwt', res.accessToken);
           const profile: UserProfile = res.user || {
-            id: 'usr_admin',
-            email: credentials.email,
+            id: 'usr_mobile',
+            phone: credentials.mobile || credentials.phone,
+            email: credentials.email || '',
             role: 'SUPER_ADMIN',
           };
           localStorage.setItem('fleetcommand_user', JSON.stringify(profile));

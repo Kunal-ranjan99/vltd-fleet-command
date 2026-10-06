@@ -36,11 +36,18 @@ import { ToastService } from '../../core/services/toast.service';
           </div>
           <div class="flex-1 min-w-0">
             <h3 class="text-xs font-bold font-mono text-white truncate">
-              {{ auth.currentUser()?.email || 'admin@fleetcommand.in' }}
+              {{ auth.currentUser()?.fullName || (auth.currentUser()?.phone ? '+91 ' + auth.currentUser()?.phone : auth.currentUser()?.email) || 'Mobile Fleet User' }}
             </h3>
-            <span class="inline-block px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 mt-1">
-              {{ auth.currentUser()?.role || 'SUPER_ADMIN' }}
-            </span>
+            <div class="flex items-center gap-2 mt-1">
+              <span class="inline-block px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                {{ auth.currentUser()?.role || 'DRIVER' }}
+              </span>
+              @if (auth.currentUser()?.phone) {
+                <span class="text-[10px] font-mono text-emerald-400">
+                  📱 +91 {{ auth.currentUser()?.phone }}
+                </span>
+              }
+            </div>
           </div>
         </div>
 

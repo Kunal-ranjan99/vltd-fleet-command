@@ -8,9 +8,10 @@ export class AuthController {
 
   @Public()
   @Post('login')
-  async login(@Body() body: { email: string; pass?: string; password?: string }) {
+  async login(@Body() body: { email?: string; phone?: string; mobile?: string; identifier?: string; pass?: string; password?: string }) {
+    const identifier = body.mobile || body.phone || body.identifier || body.email || '';
     const password = body.password || body.pass || '';
-    const user = await this.authService.validateUser(body.email, password);
+    const user = await this.authService.validateUser(identifier, password);
     return this.authService.login(user);
   }
 

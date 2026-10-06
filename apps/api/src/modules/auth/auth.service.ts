@@ -10,9 +10,28 @@ export class AuthService {
     private readonly jwtService: JwtService,
   ) {}
 
-  async validateUser(email: string, pass: string): Promise<any> {
-    const user = await this.prisma.user.findUnique({
-      where: { email },
+  async validateUser(identifier: string, pass: string): Promise<any> {
+    const trimmed = (identifier || '').trim();
+    const digitsOnly = trimmed.replace(/\D/g, '');
+    const last10 = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : '';
+
+    const whereConditions: any[] = [
+      { email: { equals: trimmed, mode: 'insensitive' } },
+    ];
+
+    if (last10) {
+      whereConditions.push(
+        { phone: last10 },
+        { phone: { contains: last10 } },
+        { phone: `+91${last10}` },
+        { phone: `+91 ${last10}` }
+      );
+    }
+
+    const user = await this.prisma.user.findFirst({
+      where: {
+        OR: whereConditions,
+      },
       include: {
         organization: true,
         branch: true,
