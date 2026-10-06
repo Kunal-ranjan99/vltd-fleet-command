@@ -80,6 +80,13 @@ export class TelemetryController {
     return this.telemetryService.injectTestPacket(body?.packet);
   }
 
+  // Unlisted hardware queue: active transmitting devices in Redis not yet admitted in PostgreSQL
+  @Public()
+  @Get('unlisted-devices')
+  getUnlistedDevices() {
+    return this.telemetryService.getUnlistedDevices();
+  }
+
   // Benchmark endpoint
   @Get('benchmark-10k')
   get10kBenchmark() {

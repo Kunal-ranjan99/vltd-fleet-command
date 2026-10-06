@@ -198,40 +198,117 @@ export class TelemetryService {
       });
     }
 
-    // Include any active Redis device not yet in PostgreSQL (Bench testing / CMD testing)
-    for (const imei of redisActiveImeis) {
-      if (registeredImeis.has(imei)) continue;
-      const rustTelem = rustTelemetryMap.get(imei);
-      if (!rustTelem || rustTelem.latitude == null || rustTelem.longitude == null) continue;
+    return outputDevices;
+  }
 
-      outputDevices.push({
-        deviceId: `test_${imei}`,
-        imei: imei,
-        serialNumber: `SN-${imei.slice(-6)}`,
-        oemName: 'Direct TCP Ingest (Port 5001)',
-        modelName: 'Live Bench Hardware',
-        providerName: 'Direct Socket',
-        customerName: 'Live CMD / Bench Test',
-        vehicleRegistration: `LIVE-${imei.slice(-4)}`,
-        vehicleType: 'TRUCK',
-        latitude: rustTelem.latitude,
-        longitude: rustTelem.longitude,
-        speedKph: rustTelem.speed_kph ?? 0,
-        headingDeg: rustTelem.heading_deg ?? 0,
-        ignition: rustTelem.ignition ?? true,
-        batteryVoltage: rustTelem.battery_voltage ?? 12.6,
-        satelliteCount: rustTelem.satellite_count ?? 14,
-        eventTime: rustTelem.timestamp_iso ? new Date(rustTelem.timestamp_iso) : new Date(),
-        receivedTime: new Date(),
-        connectivityStatus: 'ONLINE',
-        subscriptionStatus: 'TESTING',
-        latestRawPacket: rustPacketMap.get(imei) || null,
-        packetTypes: rustTypesMap.get(imei) || ['PVT'],
-        ingestedViaRust: true,
-      });
+  // 1b. Fetch Unlisted Devices Queue (Hardware transmitting over TCP/Redis not yet registered in PostgreSQL)
+  async getUnlistedDevices() {
+    if (!this.redisService.client) {
+      return { count: 0, items: [] };
     }
 
-    return outputDevices;
+    try {
+      // 1. Get all active IMEIs from Redis
+      const redisImeis = (await this.redisService.client.smembers('devices:active')) || [];
+
+      // Also parse any IMEIs from the rolling 10-packet list
+      const recentRawList = (await this.redisService.client.lrange('vltd:recent_tcp_packets', 0, 9)) || [];
+      for (const item of recentRawList) {
+        try {
+          const parsed = JSON.parse(item);
+          if (parsed.imei && parsed.imei !== 'UNKNOWN' && !redisImeis.includes(parsed.imei)) {
+            redisImeis.push(parsed.imei);
+          }
+        } catch (_) {}
+      }
+
+      if (redisImeis.length === 0) {
+        return { count: 0, items: [] };
+      }
+
+      // 2. Query all existing devices in PostgreSQL to find which ones are already registered
+      const registeredDevices = await this.prisma.device.findMany({
+        where: { imei: { in: redisImeis } },
+        select: { imei: true, id: true, status: true },
+      });
+      const registeredSet = new Set(registeredDevices.map((d) => d.imei));
+
+      // 3. Filter for unlisted IMEIs
+      const unlistedImeis = redisImeis.filter((imei) => !registeredSet.has(imei));
+
+      if (unlistedImeis.length === 0) {
+        return { count: 0, items: [] };
+      }
+
+      // 4. Batch query Redis pipeline for telemetry, raw packet, last seen
+      const pipeline = this.redisService.client.pipeline();
+      for (const imei of unlistedImeis) {
+        pipeline.get(`telemetry:latest:${imei}`);
+        pipeline.get(`packet:latest:${imei}`);
+        pipeline.get(`device:${imei}:last_seen`);
+        pipeline.smembers(`device:${imei}:packet_types`);
+      }
+
+      const results = await pipeline.exec();
+      const items: any[] = [];
+
+      if (results) {
+        for (let i = 0; i < unlistedImeis.length; i++) {
+          const imei = unlistedImeis[i];
+          const tRes = results[i * 4];
+          const pRes = results[i * 4 + 1];
+          const lsRes = results[i * 4 + 2];
+          const ptRes = results[i * 4 + 3];
+
+          let telem: any = null;
+          if (tRes && !tRes[0] && tRes[1]) {
+            try {
+              telem = JSON.parse(tRes[1] as string);
+            } catch (_) {}
+          }
+
+          const rawPacket = (pRes && !pRes[0] ? (pRes[1] as string) : null);
+          const lastSeen = (lsRes && !lsRes[0] ? (lsRes[1] as string) : null) || telem?.timestamp_iso || new Date().toISOString();
+          const packetTypes = (ptRes && !ptRes[0] ? (ptRes[1] as string[]) : ['PVT']);
+
+          // Try to get remote_addr from recent packets if available
+          let remoteAddr = 'TCP Gateway :5001';
+          for (const rawItem of recentRawList) {
+            try {
+              const r = JSON.parse(rawItem);
+              if (r.imei === imei && r.remote_addr) {
+                remoteAddr = r.remote_addr;
+                break;
+              }
+            } catch (_) {}
+          }
+
+          items.push({
+            imei,
+            remoteAddr,
+            latitude: telem?.latitude ?? null,
+            longitude: telem?.longitude ?? null,
+            speedKph: telem?.speed_kph ?? 0,
+            headingDeg: telem?.heading_deg ?? 0,
+            ignition: telem?.ignition ?? false,
+            batteryVoltage: telem?.battery_voltage ?? 12.6,
+            satelliteCount: telem?.satellite_count ?? 12,
+            lastSeen,
+            rawPacket,
+            packetTypes,
+            status: 'UNREGISTERED_STAGING',
+          });
+        }
+      }
+
+      return {
+        count: items.length,
+        items,
+        timestamp: new Date().toISOString(),
+      };
+    } catch (err: any) {
+      return { count: 0, items: [], error: err.message };
+    }
   }
 
   // 2. Fetch Historical Track Breadcrumbs for a single device

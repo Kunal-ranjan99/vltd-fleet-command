@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterModule } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { isValidImei } from '@vltd/shared';
@@ -9,7 +10,7 @@ import { Ais140CertificateModalComponent } from '../../shared/components/ais140-
 @Component({
   selector: 'app-whitelisting',
   standalone: true,
-  imports: [CommonModule, FormsModule, Ais140CertificateModalComponent],
+  imports: [CommonModule, FormsModule, RouterModule, Ais140CertificateModalComponent],
   template: `
     <div class="space-y-6 font-sans">
       <!-- Page Header -->
@@ -30,6 +31,14 @@ import { Ais140CertificateModalComponent } from '../../shared/components/ais140-
 
         <!-- Mode Tabs -->
         <div class="flex items-center gap-2">
+          <a
+            routerLink="/unlisted"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-400 dark:border-amber-800/80 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-all flex items-center gap-1.5"
+            title="Inspect transmitting hardware not yet admitted into database"
+          >
+            <span>📡</span> Staging Queue
+          </a>
+
           <button
             (click)="activeTab.set('stepper')"
             [ngClass]="{
@@ -1041,6 +1050,7 @@ import { Ais140CertificateModalComponent } from '../../shared/components/ais140-
 export class WhitelistingComponent implements OnInit {
   private api = inject(ApiService);
   private toast = inject(ToastService);
+  private route = inject(ActivatedRoute);
 
   activeTab = signal<'stepper' | 'queue'>('stepper');
   currentStep = signal<number>(1);
@@ -1095,6 +1105,18 @@ export class WhitelistingComponent implements OnInit {
   ngOnInit() {
     this.loadMasters();
     this.loadQueue();
+
+    // Check for pre-filled IMEI from Hardware Staging Queue
+    this.route.queryParams.subscribe((params) => {
+      if (params['imei']) {
+        this.step1.imei = params['imei'];
+        this.step1.serialNumber = `SN-${params['imei'].slice(-6)}`;
+        this.validateImeiInput();
+        this.activeTab.set('stepper');
+        this.currentStep.set(1);
+        this.toast.info(`Pre-filled IMEI ${params['imei']} from Hardware Staging Queue`);
+      }
+    });
   }
 
   loadMasters() {

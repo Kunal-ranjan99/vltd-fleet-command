@@ -95,6 +95,17 @@ import { LayoutService } from '../../core/services/layout.service';
         </a>
 
         <a
+          routerLink="/unlisted"
+          (click)="layoutService.closeMobileSidebar()"
+          routerLinkActive="bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 font-semibold border-r-2 border-indigo-600 dark:border-indigo-500"
+          class="flex items-center px-3 py-2 rounded-lg text-xs hover:bg-slate-100 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors group"
+        >
+          <span class="mr-3 text-base">📡</span>
+          <span class="flex-1 font-medium">Hardware Staging</span>
+          <span class="px-1.5 py-0.2 bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200/80 dark:border-amber-800/60 rounded text-[10px] font-mono font-bold">UNLISTED</span>
+        </a>
+
+        <a
           routerLink="/inventory"
           (click)="layoutService.closeMobileSidebar()"
           routerLinkActive="bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 font-semibold border-r-2 border-indigo-600 dark:border-indigo-500"
