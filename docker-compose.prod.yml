@@ -98,6 +98,10 @@ services:
       - INFLUXDB_BUCKET=${INFLUX_BUCKET:-vltd_telemetry}
       - IDLE_TIMEOUT_SECS=90
       - RUST_LOG=vltd_gateway=warn,tower_http=warn
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
     depends_on:
       redis:
         condition: service_healthy

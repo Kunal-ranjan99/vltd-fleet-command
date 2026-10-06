@@ -1,7 +1,7 @@
 use crate::parser::ParsedPacket;
 use redis::AsyncCommands;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tracing::{debug, warn};
@@ -23,6 +23,24 @@ pub struct TcpPacketRecord {
     pub valid: bool,
 }
 
+/// RAII Guard that automatically tracks and decrements live open TCP sockets upon drop
+pub struct ConnectionGuard {
+    active_connections: Arc<AtomicUsize>,
+}
+
+impl ConnectionGuard {
+    pub fn new(active_connections: Arc<AtomicUsize>) -> Self {
+        active_connections.fetch_add(1, Ordering::SeqCst);
+        Self { active_connections }
+    }
+}
+
+impl Drop for ConnectionGuard {
+    fn drop(&mut self) {
+        self.active_connections.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 pub struct StorageManager {
     redis_client: redis::Client,
     influx_client: reqwest::Client,
@@ -32,6 +50,7 @@ pub struct StorageManager {
     influx_bucket: String,
     influx_enabled: bool,
     pub packets_ingested: Arc<AtomicU64>,
+    pub active_connections: Arc<AtomicUsize>,
     pub start_time: std::time::Instant,
 }
 
@@ -59,6 +78,7 @@ impl StorageManager {
             influx_bucket: influx_bucket.to_string(),
             influx_enabled,
             packets_ingested: Arc::new(AtomicU64::new(0)),
+            active_connections: Arc::new(AtomicUsize::new(0)),
             start_time: std::time::Instant::now(),
         })
     }

@@ -4,7 +4,7 @@ mod storage;
 
 use api::create_router;
 use parser::{parse_packet, try_hex_to_string};
-use storage::StorageManager;
+use storage::{ConnectionGuard, StorageManager};
 use std::env;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -112,10 +112,19 @@ async fn handle_connection(
     idle_timeout: Duration,
     remote_addr: SocketAddr,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    // RAII guard automatically decrements active_connections counter on disconnect or error
+    let _guard = ConnectionGuard::new(storage.active_connections.clone());
+
+    // Disable Nagle's algorithm for immediate packet transmission
+    let _ = socket.set_nodelay(true);
+
     let remote_str = remote_addr.to_string();
     let (reader, mut writer) = socket.split();
     let mut buf_reader = BufReader::new(reader);
     let mut line_buf = String::new();
+
+    // Max 4KB per frame to prevent memory exhaustion / OOM from rogue or corrupted byte streams
+    const MAX_FRAME_BYTES: usize = 4096;
 
     loop {
         line_buf.clear();
@@ -126,9 +135,21 @@ async fn handle_connection(
         match read_result {
             Ok(Ok(0)) => {
                 // EOF / Client disconnected cleanly
+                debug!("Client {} closed connection (EOF)", remote_str);
                 break;
             }
             Ok(Ok(_bytes_read)) => {
+                // Protect server RAM against unbounded streams
+                if line_buf.len() > MAX_FRAME_BYTES {
+                    warn!(
+                        "Client {} sent oversized frame ({} bytes). Terminating connection to protect server memory.",
+                        remote_str,
+                        line_buf.len()
+                    );
+                    let _ = writer.write_all(b"$ERROR,OVERSIZED_FRAME#\n").await;
+                    break;
+                }
+
                 let clean_line = try_hex_to_string(&line_buf);
 
                 // Multi-packet frame accumulator support (if devices send multiple '$' packets in one line)
@@ -164,6 +185,8 @@ async fn handle_connection(
                 }
             }
             Ok(Err(e)) => {
+                let _ = writer.flush().await;
+                let _ = writer.shutdown().await;
                 return Err(Box::new(e));
             }
             Err(_) => {
@@ -173,6 +196,11 @@ async fn handle_connection(
             }
         }
     }
+
+    // Flush and gracefully close the TCP socket to release kernel resources immediately
+    let _ = writer.flush().await;
+    let _ = writer.shutdown().await;
+    debug!("Cleanly released TCP socket for remote device {}", remote_str);
 
     Ok(())
 }

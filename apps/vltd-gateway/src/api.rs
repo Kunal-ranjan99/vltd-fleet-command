@@ -18,6 +18,7 @@ pub struct HealthResponse {
     pub status: &'static str,
     pub uptime_seconds: u64,
     pub total_packets_ingested: u64,
+    pub active_tcp_connections: usize,
     pub redis_connected: bool,
     pub influx_enabled: bool,
 }
@@ -73,12 +74,14 @@ pub fn create_router(storage: Arc<StorageManager>) -> Router {
 async fn health_handler(State(storage): State<Arc<StorageManager>>) -> impl IntoResponse {
     let uptime = storage.start_time.elapsed().as_secs();
     let packets = storage.packets_ingested.load(Ordering::Relaxed);
+    let active_conns = storage.active_connections.load(Ordering::Relaxed);
     let redis_connected = storage.get_redis_conn().await.is_ok();
 
     Json(HealthResponse {
         status: "ok",
         uptime_seconds: uptime,
         total_packets_ingested: packets,
+        active_tcp_connections: active_conns,
         redis_connected,
         influx_enabled: true,
     })
@@ -88,6 +91,7 @@ async fn stats_handler(State(storage): State<Arc<StorageManager>>) -> impl IntoR
     let uptime = storage.start_time.elapsed().as_secs().max(1);
     let packets = storage.packets_ingested.load(Ordering::Relaxed);
     let rate_per_sec = (packets as f64) / (uptime as f64);
+    let active_conns = storage.active_connections.load(Ordering::Relaxed);
 
     let active_count: usize = match storage.get_redis_conn().await {
         Ok(mut con) => con.scard::<_, usize>("devices:active").await.unwrap_or(0),
@@ -99,6 +103,7 @@ async fn stats_handler(State(storage): State<Arc<StorageManager>>) -> impl IntoR
         "uptime_seconds": uptime,
         "total_packets_ingested": packets,
         "packets_per_second": (rate_per_sec * 100.0).round() / 100.0,
+        "active_tcp_connections": active_conns,
         "active_devices_tracked": active_count,
     }))
 }
