@@ -1,4 +1,4 @@
-import { Controller, Post, Body, Get, UseGuards, Request } from '@nestjs/common';
+import { Controller, Post, Body, Get, UseGuards, Request, ForbiddenException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard, Public } from './jwt-auth.guard';
 
@@ -8,10 +8,16 @@ export class AuthController {
 
   @Public()
   @Post('login')
-  async login(@Body() body: { email?: string; phone?: string; mobile?: string; identifier?: string; pass?: string; password?: string }) {
+  async login(@Body() body: { email?: string; phone?: string; mobile?: string; identifier?: string; pass?: string; password?: string; client?: string }) {
     const identifier = body.mobile || body.phone || body.identifier || body.email || '';
     const password = body.password || body.pass || '';
     const user = await this.authService.validateUser(identifier, password);
+
+    const isSuperAdmin = user.userRoles?.some((ur: any) => ur.role?.name === 'SUPER_ADMIN');
+    if (body.client === 'mobile' && isSuperAdmin) {
+      throw new ForbiddenException('Super Admin accounts are restricted to the Web Application. Please log in using a web browser.');
+    }
+
     return this.authService.login(user);
   }
 

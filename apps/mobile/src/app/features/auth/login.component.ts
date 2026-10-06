@@ -134,34 +134,30 @@ import { ToastService } from '../../core/services/toast.service';
           <p class="text-[10px] font-mono text-slate-500 uppercase tracking-wider">
             Quick Test Mobile Accounts
           </p>
-          <div class="grid grid-cols-3 gap-2">
+          <div class="grid grid-cols-2 gap-2.5">
             <button
               type="button"
               (click)="fillCredentials('9822233344', 'Demo@12345')"
-              class="px-2 py-2 rounded-xl bg-slate-900 border border-white/10 hover:border-indigo-500/50 text-[10px] font-mono text-slate-300 hover:text-white transition-all flex flex-col items-center gap-0.5"
+              class="px-3 py-2.5 rounded-xl bg-slate-900 border border-white/10 hover:border-indigo-500/50 text-[10px] font-mono text-slate-300 hover:text-white transition-all flex flex-col items-center gap-0.5 active:scale-95"
             >
               <span class="font-bold text-amber-400">🚛 Fleet Owner</span>
               <span class="text-[9px] text-slate-400">9822233344</span>
-            </button>
-
-            <button
-              type="button"
-              (click)="fillCredentials('9800000000', 'Admin@12345')"
-              class="px-2 py-2 rounded-xl bg-slate-900 border border-white/10 hover:border-indigo-500/50 text-[10px] font-mono text-slate-300 hover:text-white transition-all flex flex-col items-center gap-0.5"
-            >
-              <span class="font-bold text-indigo-400">⚡ SuperAdmin</span>
-              <span class="text-[9px] text-slate-400">9800000000</span>
+              <span class="text-[8px] text-emerald-400 font-sans">2 Vehicles Attached</span>
             </button>
 
             <button
               type="button"
               (click)="fillCredentials('9811122233', 'Driver@12345')"
-              class="px-2 py-2 rounded-xl bg-slate-900 border border-white/10 hover:border-indigo-500/50 text-[10px] font-mono text-slate-300 hover:text-white transition-all flex flex-col items-center gap-0.5"
+              class="px-3 py-2.5 rounded-xl bg-slate-900 border border-white/10 hover:border-indigo-500/50 text-[10px] font-mono text-slate-300 hover:text-white transition-all flex flex-col items-center gap-0.5 active:scale-95"
             >
               <span class="font-bold text-emerald-400">🚚 Driver</span>
               <span class="text-[9px] text-slate-400">9811122233</span>
+              <span class="text-[8px] text-slate-400 font-sans">Field Operator</span>
             </button>
           </div>
+          <p class="text-[9px] font-mono text-slate-500 pt-0.5">
+            💻 Super Admin management is restricted to the Web Application.
+          </p>
         </div>
       </div>
 
