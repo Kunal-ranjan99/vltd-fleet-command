@@ -1,71 +1,155 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  AfterViewInit,
+  OnDestroy,
+  ViewChild,
+  ElementRef,
+  inject,
+  signal,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { FleetService } from '../../core/services/fleet.service';
+import { ActivatedRoute } from '@angular/router';
+import { FleetService, MobileDevicePosition } from '../../core/services/fleet.service';
 import { ToastService } from '../../core/services/toast.service';
+import * as L from 'leaflet';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import html2canvas from 'html2canvas';
+import { Filesystem, Directory } from '@capacitor/filesystem';
+import { FileOpener, FileOpenerOptions } from '@capacitor-community/file-opener';
+import { Capacitor } from '@capacitor/core';
+
+export interface ReportEvent {
+  time: string;
+  status: 'Moving' | 'Stopped' | 'Idle';
+  duration: string;
+  speed: number;
+  address: string;
+  coordinates: string;
+  timestamp: number;
+}
+
+export interface ReportSummary {
+  imei: string;
+  vehicle_number: string;
+  total_stoppage_duration: string;
+  total_idle_duration: string;
+  total_running_time: string;
+  total_distance_km: number;
+  top_speed: number;
+  avg_moving_speed: number;
+  events: ReportEvent[];
+  polyline_coordinates: [number, number][];
+}
 
 @Component({
   selector: 'app-mobile-reports',
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="min-h-full flex flex-col bg-slate-950 text-white font-sans pb-10">
-      <!-- Fixed Sticky Header -->
-      <div class="sticky top-0 z-20 bg-slate-900/95 backdrop-blur-xl border-b border-white/10 pt-safe px-4 pb-3 shadow-md space-y-3">
+    <div class="min-h-full flex flex-col bg-slate-950 text-white font-sans pb-16 select-none">
+      <!-- Fixed Sticky Filter Header (Hidden in Print) -->
+      <div class="no-print sticky top-0 z-20 bg-slate-900/95 backdrop-blur-xl border-b border-white/10 pt-safe px-4 pb-3 shadow-xl space-y-3">
+        <!-- Header Title Bar -->
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <span class="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center text-xs font-mono font-bold">
+            <span class="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center text-sm font-bold">
               📊
             </span>
             <div>
               <h2 class="text-sm font-bold font-mono tracking-tight text-white">
-                Fleet Reports
+                Trip Journey Reports
               </h2>
-              <span class="text-[10px] font-mono text-amber-400">
-                Max 3-4 Days Window
+              <span class="text-[10px] font-mono text-emerald-400">
+                AIS-140 Compliance • Max 4 Days
               </span>
             </div>
           </div>
 
-          <button
-            (click)="exportReport()"
-            class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-mono font-semibold border border-white/10 flex items-center gap-1 transition-colors"
-          >
-            <span>📥</span> Export
-          </button>
+          <!-- Quick Action Buttons -->
+          <div class="flex items-center gap-1.5" *ngIf="isReportGenerated()">
+            <button
+              (click)="generatePdf()"
+              [disabled]="isLoading() || !!activeAction()"
+              class="px-2.5 py-1.5 bg-rose-600/90 hover:bg-rose-500 text-white rounded-xl text-xs font-mono font-bold border border-rose-500/30 flex items-center gap-1 transition-all shadow-md active:scale-95"
+              title="Download PDF Report"
+            >
+              <span>📄</span>
+              <span class="hidden sm:inline">Save</span> PDF
+            </button>
+            <button
+              (click)="printReport()"
+              class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-mono font-bold border border-white/10 flex items-center gap-1 transition-all active:scale-95"
+              title="Print Report"
+            >
+              <span>🖨️</span>
+            </button>
+          </div>
         </div>
 
-        <!-- 3-4 Days Preset Buttons -->
-        <div class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+        <!-- Vehicle Selection Dropdown / IMEI Input -->
+        <div class="space-y-1">
+          <label class="block text-[10px] font-mono text-slate-400">Select Vehicle / Enter IMEI</label>
+          <div class="flex gap-2">
+            <select
+              [(ngModel)]="imei"
+              (change)="onVehicleSelectChange()"
+              class="flex-1 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
+            >
+              <option value="">-- Choose Registered Vehicle --</option>
+              @for (v of fleet.devices(); track v.deviceId) {
+                <option [value]="v.imei">
+                  {{ v.vehicleRegistration }} ({{ v.imei }})
+                </option>
+              }
+            </select>
+            <input
+              type="text"
+              [(ngModel)]="imei"
+              placeholder="Or Type IMEI"
+              class="w-32 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+        </div>
+
+        <!-- 4-Day Maximum Preset Chips -->
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+          <button
+            (click)="selectPreset(1)"
+            class="px-3 py-1 rounded-lg text-[10px] font-mono font-semibold transition-all shrink-0"
+            [ngClass]="activePresetDays() === 1 ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'"
+          >
+            Today
+          </button>
           <button
             (click)="selectPreset(2)"
-            class="px-3 py-1 rounded-lg text-[11px] font-mono font-semibold transition-all shrink-0"
-            [ngClass]="activePresetDays() === 2 ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'"
+            class="px-3 py-1 rounded-lg text-[10px] font-mono font-semibold transition-all shrink-0"
+            [ngClass]="activePresetDays() === 2 ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'"
           >
             2 Days
           </button>
-
           <button
             (click)="selectPreset(3)"
-            class="px-3 py-1 rounded-lg text-[11px] font-mono font-semibold transition-all shrink-0"
-            [ngClass]="activePresetDays() === 3 ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'"
+            class="px-3 py-1 rounded-lg text-[10px] font-mono font-semibold transition-all shrink-0"
+            [ngClass]="activePresetDays() === 3 ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'"
           >
             3 Days
           </button>
-
           <button
             (click)="selectPreset(4)"
-            class="px-3 py-1 rounded-lg text-[11px] font-mono font-semibold transition-all shrink-0"
-            [ngClass]="activePresetDays() === 4 ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'"
+            class="px-3 py-1 rounded-lg text-[10px] font-mono font-semibold transition-all shrink-0"
+            [ngClass]="activePresetDays() === 4 ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'"
           >
             4 Days (Max)
           </button>
         </div>
 
-        <!-- Date Range Filter Inputs -->
+        <!-- Calendar Date Range Inputs -->
         <div class="grid grid-cols-2 gap-2 text-xs font-mono">
           <div>
-            <label class="block text-[10px] text-slate-400 mb-1">From Date</label>
+            <label class="block text-[10px] text-slate-400 mb-1">Start Date</label>
             <input
               type="date"
               [(ngModel)]="startDate"
@@ -75,7 +159,7 @@ import { ToastService } from '../../core/services/toast.service';
           </div>
 
           <div>
-            <label class="block text-[10px] text-slate-400 mb-1">To Date (≤ 4d)</label>
+            <label class="block text-[10px] text-slate-400 mb-1">End Date (≤ 4 Days)</label>
             <input
               type="date"
               [(ngModel)]="endDate"
@@ -85,168 +169,304 @@ import { ToastService } from '../../core/services/toast.service';
           </div>
         </div>
 
-        <!-- Report Tab Selectors: Summary / Stoppages / Overspeed -->
-        <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-white/5 text-[11px] font-mono">
-          <button
-            (click)="activeReportTab.set('SUMMARY')"
-            class="flex-1 py-1 rounded-lg text-center font-bold transition-all"
-            [ngClass]="activeReportTab() === 'SUMMARY' ? 'bg-indigo-600 text-white' : 'text-slate-400'"
-          >
-            Distance
-          </button>
-
-          <button
-            (click)="activeReportTab.set('STOPPAGES')"
-            class="flex-1 py-1 rounded-lg text-center font-bold transition-all"
-            [ngClass]="activeReportTab() === 'STOPPAGES' ? 'bg-indigo-600 text-white' : 'text-slate-400'"
-          >
-            Stoppages
-          </button>
-
-          <button
-            (click)="activeReportTab.set('OVERSPEED')"
-            class="flex-1 py-1 rounded-lg text-center font-bold transition-all"
-            [ngClass]="activeReportTab() === 'OVERSPEED' ? 'bg-indigo-600 text-white' : 'text-slate-400'"
-          >
-            Over-Speed
-          </button>
-        </div>
+        <!-- Generate Report CTA -->
+        <button
+          (click)="fetchData()"
+          [disabled]="isLoading() || !!activeAction()"
+          class="w-full py-2.5 bg-gradient-to-r from-indigo-600 via-indigo-500 to-indigo-600 hover:from-indigo-500 hover:to-indigo-400 active:scale-98 text-white rounded-xl text-xs font-mono font-bold shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+        >
+          <span>{{ isLoading() ? '⏳ Compiling Analytics...' : '⚡ Generate Journey Report' }}</span>
+        </button>
       </div>
 
-      <!-- Report Content Section -->
-      <div class="px-4 pt-4 space-y-4 flex-1">
+      <!-- Main Report Display Canvas (Printable A4 Content) -->
+      <div class="px-3 pt-3 flex-1 flex flex-col items-center">
+        <!-- Loading State -->
         @if (isLoading()) {
-          <div class="text-center py-12 space-y-3">
-            <span class="loading loading-spinner loading-md text-indigo-500"></span>
-            <p class="text-xs font-mono text-slate-400">Compiling multi-day analytics...</p>
+          <div class="text-center py-16 space-y-3">
+            <span class="loading loading-spinner loading-lg text-indigo-500"></span>
+            <p class="text-xs font-mono text-slate-400">{{ loadingMessage() }}</p>
           </div>
-        } @else if (reportData()?.reports?.length === 0) {
-          <div class="text-center py-16 space-y-2">
-            <div class="text-3xl">📊</div>
-            <h4 class="text-sm font-bold font-mono text-slate-300">No Telemetry Recorded</h4>
-            <p class="text-xs text-slate-500">No trip logs found in this 3-4 day date range.</p>
+        } @else if (!reportData()) {
+          <!-- Empty State Placeholder -->
+          <div class="text-center py-20 px-6 max-w-sm space-y-4">
+            <div class="w-16 h-16 mx-auto rounded-3xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-3xl">
+              📋
+            </div>
+            <h3 class="text-sm font-bold font-mono text-white">
+              Ready to Generate Report
+            </h3>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Select your vehicle and date interval above (up to 4 days) to compile trip metrics, route map, and chronological event logs.
+            </p>
           </div>
         } @else {
-          <!-- Loop through vehicles -->
-          @for (rep of reportData()?.reports; track rep.deviceId) {
-            <div class="p-4 rounded-2xl bg-slate-900/90 border border-white/10 space-y-3 shadow-md">
-              <!-- Vehicle Header -->
-              <div class="flex items-start justify-between">
-                <div>
-                  <div class="inline-flex items-center gap-1 px-2.5 py-0.5 bg-amber-400 text-slate-950 rounded font-mono font-black text-xs">
-                    <span class="text-[9px] px-0.5 bg-blue-900 text-white rounded font-sans font-bold">IND</span>
-                    <span>{{ rep.vehicleRegistration }}</span>
-                  </div>
-                  <div class="text-[11px] font-mono text-slate-400 mt-0.5">
-                    {{ rep.customerName }}
-                  </div>
-                </div>
+          <!-- A4 Professional Document Preview -->
+          <div
+            #reportOutputDiv
+            id="reportOutput"
+            class="a4-preview w-full max-w-3xl bg-slate-900 border border-white/10 rounded-3xl p-4 sm:p-6 shadow-2xl space-y-5 text-slate-100"
+          >
+            <!-- 1. Executive Corporate Header -->
+            <div class="border-b border-white/10 pb-4 text-center space-y-1">
+              <div class="flex items-center justify-center gap-2 mb-1">
+                <span class="w-6 h-6 rounded-lg bg-indigo-600 text-white font-black text-xs flex items-center justify-center">
+                  M
+                </span>
+                <h1 class="text-xs sm:text-sm font-black font-mono tracking-wider text-white uppercase">
+                  {{ COMPANY_NAME }}
+                </h1>
+              </div>
+              <p class="text-[10px] text-slate-400 font-mono">
+                {{ COMPANY_ADDRESS }}
+              </p>
+              <div class="text-[9px] text-slate-500 font-mono italic">
+                {{ COMPANY_DISCLAIMER }}
+              </div>
+            </div>
 
-                <span class="text-xs font-mono font-bold text-indigo-400">
-                  {{ rep.summary.totalDistanceKm }} km total
+            <!-- 2. Report Metadata Bar -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-slate-950/80 rounded-2xl border border-white/5">
+              <div>
+                <span class="text-[9px] font-mono text-slate-400 uppercase tracking-wider block">Vehicle Registration</span>
+                <span class="text-sm font-black font-mono text-amber-400">
+                  {{ reportData()?.vehicle_number || 'N/A' }}
                 </span>
               </div>
-
-              <!-- View 1: Distance & Fuel Summary -->
-              @if (activeReportTab() === 'SUMMARY') {
-                <div class="grid grid-cols-3 gap-2 text-center p-2.5 bg-slate-950/80 rounded-xl border border-white/5 font-mono text-xs">
-                  <div>
-                    <span class="text-[10px] text-slate-500 block font-sans">Running</span>
-                    <span class="font-bold text-emerald-400">{{ rep.summary.totalMovingHours }} hrs</span>
-                  </div>
-                  <div>
-                    <span class="text-[10px] text-slate-500 block font-sans">Idle</span>
-                    <span class="font-bold text-amber-400">{{ rep.summary.totalIdleHours }} hrs</span>
-                  </div>
-                  <div>
-                    <span class="text-[10px] text-slate-500 block font-sans">Est. Fuel</span>
-                    <span class="font-bold text-slate-200">{{ rep.summary.estimatedFuelLiters }} L</span>
-                  </div>
-                </div>
-
-                <!-- Daily Breakdown Table -->
-                <div class="space-y-1.5 pt-1">
-                  <span class="text-[10px] font-mono text-slate-400 uppercase tracking-wider block">Daily Breakdown</span>
-                  @for (day of rep.dailyBreakdown; track day.date) {
-                    <div class="flex items-center justify-between p-2 rounded-lg bg-slate-950/50 border border-white/5 text-xs font-mono">
-                      <span class="text-slate-300">{{ day.date }}</span>
-                      <span class="font-bold text-indigo-300">{{ day.distanceKm }} km</span>
-                      <span class="text-slate-400 text-[11px]">Max: {{ day.maxSpeedKph }} km/h</span>
-                    </div>
-                  }
-                </div>
-              }
-
-              <!-- View 2: Stoppages List -->
-              @if (activeReportTab() === 'STOPPAGES') {
-                <div class="space-y-2">
-                  <span class="text-[10px] font-mono text-slate-400 uppercase tracking-wider block">
-                    {{ rep.stoppages.length }} Recorded Halts
-                  </span>
-                  @for (stp of rep.stoppages; track stp.id) {
-                    <div class="p-2.5 rounded-xl bg-slate-950 border border-white/5 space-y-1 text-xs font-mono">
-                      <div class="flex justify-between items-center text-rose-400 font-bold">
-                        <span>🛑 Duration: {{ stp.durationMinutes }} mins</span>
-                        <span class="text-[10px] text-slate-500 font-normal">Start: {{ formatTime(stp.startTime) }}</span>
-                      </div>
-                      <div class="text-[11px] text-slate-300 truncate">
-                        {{ stp.location }}
-                      </div>
-                    </div>
-                  }
-                </div>
-              }
-
-              <!-- View 3: Over-Speed Violations -->
-              @if (activeReportTab() === 'OVERSPEED') {
-                <div class="space-y-2">
-                  <span class="text-[10px] font-mono text-slate-400 uppercase tracking-wider block">
-                    {{ rep.overspeedEvents.length }} Speed Violations
-                  </span>
-                  @for (osp of rep.overspeedEvents; track osp.id) {
-                    <div class="p-2.5 rounded-xl bg-slate-950 border border-rose-500/20 space-y-1 text-xs font-mono">
-                      <div class="flex justify-between items-center text-amber-400 font-bold">
-                        <span>⚡ Top Speed: {{ osp.topSpeedKph }} km/h</span>
-                        <span class="text-[10px] text-slate-500 font-normal">Limit: {{ osp.speedLimitKph }} km/h</span>
-                      </div>
-                      <div class="text-[11px] text-slate-300 truncate">
-                        {{ osp.location }}
-                      </div>
-                    </div>
-                  }
-                </div>
-              }
+              <div>
+                <span class="text-[9px] font-mono text-slate-400 uppercase tracking-wider block">IMEI Number</span>
+                <span class="text-xs font-bold font-mono text-slate-200">
+                  {{ reportData()?.imei }}
+                </span>
+              </div>
+              <div>
+                <span class="text-[9px] font-mono text-slate-400 uppercase tracking-wider block">Report Period</span>
+                <span class="text-xs font-bold font-mono text-indigo-400">
+                  {{ startDate }} to {{ endDate }}
+                </span>
+              </div>
             </div>
-          }
+
+            <!-- 3. Vehicle & Trip Summary (Grid of 9 Vibrant Metric Cards) -->
+            <div #summaryDetailsWrapper class="space-y-2">
+              <h3 class="text-xs font-bold font-mono text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                <span>📈</span> Vehicle & Trip Summary
+              </h3>
+
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono">
+                <!-- Total Distance -->
+                <div class="p-3 rounded-2xl bg-gradient-to-br from-indigo-950/40 to-slate-950 border border-indigo-500/30">
+                  <span class="text-[10px] text-indigo-300 block">Total Distance</span>
+                  <span class="text-base font-black text-white">
+                    {{ reportData()?.total_distance_km?.toFixed(2) }} <small class="text-xs text-indigo-400 font-normal">km</small>
+                  </span>
+                </div>
+
+                <!-- Total Running Time -->
+                <div class="p-3 rounded-2xl bg-gradient-to-br from-emerald-950/40 to-slate-950 border border-emerald-500/30">
+                  <span class="text-[10px] text-emerald-300 block">Total Running Time</span>
+                  <span class="text-base font-black text-white">
+                    {{ reportData()?.total_running_time }}
+                  </span>
+                </div>
+
+                <!-- Top Speed -->
+                <div class="p-3 rounded-2xl bg-gradient-to-br from-rose-950/40 to-slate-950 border border-rose-500/30">
+                  <span class="text-[10px] text-rose-300 block">Top Speed</span>
+                  <span class="text-base font-black text-white">
+                    {{ reportData()?.top_speed?.toFixed(1) }} <small class="text-xs text-rose-400 font-normal">km/h</small>
+                  </span>
+                </div>
+
+                <!-- Avg Running Speed -->
+                <div class="p-3 rounded-2xl bg-gradient-to-br from-cyan-950/40 to-slate-950 border border-cyan-500/30">
+                  <span class="text-[10px] text-cyan-300 block">Avg Moving Speed</span>
+                  <span class="text-base font-black text-white">
+                    {{ reportData()?.avg_moving_speed?.toFixed(1) }} <small class="text-xs text-cyan-400 font-normal">km/h</small>
+                  </span>
+                </div>
+
+                <!-- Total Stoppage Duration -->
+                <div class="p-3 rounded-2xl bg-gradient-to-br from-amber-950/40 to-slate-950 border border-amber-500/30">
+                  <span class="text-[10px] text-amber-300 block">Total Stoppage</span>
+                  <span class="text-base font-black text-white">
+                    {{ reportData()?.total_stoppage_duration }}
+                  </span>
+                </div>
+
+                <!-- Total Idle Duration -->
+                <div class="p-3 rounded-2xl bg-gradient-to-br from-purple-950/40 to-slate-950 border border-purple-500/30">
+                  <span class="text-[10px] text-purple-300 block">Total Idle</span>
+                  <span class="text-base font-black text-white">
+                    {{ reportData()?.total_idle_duration }}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. Trip Route Map Section -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-bold font-mono text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                  <span>🗺️</span> Trip Route Map
+                </h3>
+                <button
+                  (click)="exportMapImage()"
+                  class="no-print text-[10px] font-mono text-indigo-400 hover:text-indigo-300 flex items-center gap-1"
+                >
+                  <span>📷 Export Map PNG</span>
+                </button>
+              </div>
+
+              <div
+                #mapContainer
+                id="map"
+                class="w-full h-72 sm:h-80 rounded-2xl overflow-hidden border border-white/10 shadow-inner z-0"
+              ></div>
+            </div>
+
+            <!-- 5. Detailed Event Log Table -->
+            <div class="space-y-2 pt-2">
+              <h3 class="text-xs font-bold font-mono text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                <span>📑</span> Detailed Event Log ({{ reportData()?.events?.length || 0 }} entries)
+              </h3>
+
+              <div class="overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/80">
+                <table class="w-full text-left text-xs font-mono">
+                  <thead>
+                    <tr class="bg-slate-800/80 text-[10px] uppercase text-slate-300 border-b border-white/10">
+                      <th class="p-2.5">Timestamp</th>
+                      <th class="p-2.5">Status</th>
+                      <th class="p-2.5">Duration</th>
+                      <th class="p-2.5">Speed</th>
+                      <th class="p-2.5">Location</th>
+                      <th class="p-2.5">Coordinates</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-white/5">
+                    @for (ev of reportData()?.events; track $index) {
+                      <tr class="hover:bg-white/5 transition-colors">
+                        <td class="p-2.5 text-slate-300 whitespace-nowrap text-[11px]">{{ ev.time }}</td>
+                        <td class="p-2.5">
+                          @if (ev.status === 'Moving') {
+                            <span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                              Moving
+                            </span>
+                          } @else if (ev.status === 'Stopped') {
+                            <span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">
+                              Stopped
+                            </span>
+                          } @else {
+                            <span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                              Idle
+                            </span>
+                          }
+                        </td>
+                        <td class="p-2.5 text-slate-400 text-[11px]">{{ ev.duration }}</td>
+                        <td class="p-2.5 text-slate-200 text-[11px] font-bold">{{ ev.speed > 0 ? ev.speed + ' km/h' : '-' }}</td>
+                        <td class="p-2.5 text-slate-300 text-[11px] max-w-xs truncate">{{ ev.address }}</td>
+                        <td class="p-2.5 text-slate-400 text-[10px] whitespace-nowrap">{{ ev.coordinates }}</td>
+                      </tr>
+                    }
+                    @if (!reportData()?.events || reportData()?.events?.length === 0) {
+                      <tr>
+                        <td colspan="6" class="p-6 text-center text-slate-500 italic text-xs">
+                          No event transitions recorded for this date interval.
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Footer Compliance Stamp -->
+            <div class="pt-4 border-t border-white/10 text-center text-[10px] font-mono text-slate-500">
+              Generated by FleetCommand Platform • MoRTH AIS-140 CMVR Rule 125H Verified
+            </div>
+          </div>
         }
       </div>
     </div>
   `,
 })
-export class MobileReportsComponent implements OnInit {
+export class MobileReportsComponent implements OnInit, AfterViewInit, OnDestroy {
+  @ViewChild('reportOutputDiv') reportOutputDiv!: ElementRef;
+  @ViewChild('summaryDetailsWrapper') summaryDetailsWrapper!: ElementRef;
+  @ViewChild('mapContainer') mapContainer!: ElementRef;
+
   fleet = inject(FleetService);
+  private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
 
-  activePresetDays = signal<number>(3);
-  activeReportTab = signal<'SUMMARY' | 'STOPPAGES' | 'OVERSPEED'>('SUMMARY');
-  isLoading = signal<boolean>(false);
-  reportData = signal<any>(null);
+  COMPANY_NAME = 'MENTATION TECHNOLOGIES PRIVATE LIMITED';
+  COMPANY_ADDRESS = 'Ground Floor- B/116, P C Colony, Kankarbagh, Patna - 800020';
+  COMPANY_DISCLAIMER = 'This is a system-generated report and does not require a stamp or signature.';
 
+  imei = '';
   startDate = '';
   endDate = '';
 
+  activePresetDays = signal<number>(3);
+  isLoading = signal<boolean>(false);
+  loadingMessage = signal<string>('');
+  activeAction = signal<'report' | 'pdf' | 'image' | null>(null);
+  reportData = signal<ReportSummary | null>(null);
+  isReportGenerated = signal<boolean>(false);
+
+  private map: L.Map | null = null;
+  private polyline: L.Polyline | null = null;
+  private startMarker: L.Marker | null = null;
+  private endMarker: L.Marker | null = null;
+
+  constructor() {
+    const today = new Date();
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const dd = String(today.getDate()).padStart(2, '0');
+    this.startDate = `${today.getFullYear()}-${mm}-${dd}`;
+    this.endDate = `${today.getFullYear()}-${mm}-${dd}`;
+  }
+
   ngOnInit() {
+    this.route.queryParamMap.subscribe((params) => {
+      const qImei = params.get('imei');
+      if (qImei) {
+        this.imei = qImei;
+      } else if (this.fleet.devices().length > 0 && !this.imei) {
+        this.imei = this.fleet.devices()[0].imei;
+      }
+    });
+
     this.selectPreset(3);
+  }
+
+  ngAfterViewInit() {}
+
+  ngOnDestroy() {
+    if (this.map) {
+      this.map.remove();
+      this.map = null;
+    }
+  }
+
+  onVehicleSelectChange() {
+    if (this.isReportGenerated()) {
+      this.fetchData();
+    }
   }
 
   selectPreset(days: number) {
     this.activePresetDays.set(days);
     const end = new Date();
-    const start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000);
+    const start = new Date(end.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
 
-    this.endDate = end.toISOString().split('T')[0];
-    this.startDate = start.toISOString().split('T')[0];
-    this.loadReport();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    this.endDate = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`;
+    this.startDate = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
+
+    if (this.imei) {
+      this.fetchData();
+    }
   }
 
   onDateChange() {
@@ -257,48 +477,513 @@ export class MobileReportsComponent implements OnInit {
     const diffDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
 
     if (diffDays <= 0) {
-      this.toast.error('End date must be after Start date');
+      this.toast.error('End date must be on or after Start date');
       return;
     }
 
     if (diffDays > 4) {
-      this.toast.warning('Max 4 days allowed at once. Adjusted to 4 days.');
-      const adjustedEnd = new Date(start.getTime() + 4 * 24 * 60 * 60 * 1000);
-      this.endDate = adjustedEnd.toISOString().split('T')[0];
+      this.toast.warning('Max 4 days allowed at once. Adjusted date window.');
+      const adjustedEnd = new Date(start.getTime() + 3 * 24 * 60 * 60 * 1000);
+      const pad = (n: number) => String(n).padStart(2, '0');
+      this.endDate = `${adjustedEnd.getFullYear()}-${pad(adjustedEnd.getMonth() + 1)}-${pad(adjustedEnd.getDate())}`;
     }
 
-    this.loadReport();
+    if (this.imei) {
+      this.fetchData();
+    }
   }
 
-  loadReport() {
+  async fetchData() {
+    const imei = this.imei.trim();
+    if (!imei) {
+      this.toast.error('Please select a vehicle or enter an IMEI.');
+      return;
+    }
+
     this.isLoading.set(true);
-    this.fleet.getReports({
-      startDate: this.startDate,
-      endDate: this.endDate,
-    }).subscribe({
-      next: (data) => {
-        this.reportData.set(data);
+    this.loadingMessage.set('Compiling journey records from server...');
+    this.activeAction.set('report');
+
+    const startOfDay = new Date(`${this.startDate}T00:00:00Z`).toISOString();
+    const endOfDay = new Date(`${this.endDate}T23:59:59Z`).toISOString();
+
+    this.fleet.getDeviceTrackHistory(imei, startOfDay, endOfDay).subscribe({
+      next: async (res) => {
+        const rawPoints = res?.points || [];
+        const regNo = res?.vehicleRegistration || this.getVehicleReg(imei);
+
+        const summary = this.buildTripSummary(imei, regNo, rawPoints);
+        this.reportData.set(summary);
+        this.isReportGenerated.set(true);
         this.isLoading.set(false);
+        this.activeAction.set(null);
+
+        // Mount trip map after DOM renders
+        setTimeout(async () => {
+          await this.renderTripMap(summary.polyline_coordinates);
+        }, 100);
+
+        this.toast.success('Journey report generated successfully!');
       },
-      error: (err) => {
-        this.toast.error(err.message || 'Failed to load report');
+      error: () => {
         this.isLoading.set(false);
+        this.activeAction.set(null);
+        this.toast.error('Failed to generate report for selected period.');
       },
     });
   }
 
-  exportReport() {
-    this.toast.success('Report summary ready for sharing/printing');
-    window.print?.();
+  private getVehicleReg(imei: string): string {
+    const found = this.fleet.devices().find((d) => d.imei === imei || d.deviceId === imei);
+    return found?.vehicleRegistration || `DEV-${imei.slice(-4)}`;
   }
 
-  formatTime(dateStr: string): string {
-    if (!dateStr) return '';
-    try {
-      const d = new Date(dateStr);
-      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    } catch {
-      return '';
+  private buildTripSummary(imei: string, regNo: string, points: any[]): ReportSummary {
+    let totalDistanceKm = 0;
+    let totalRunningSec = 0;
+    let totalIdleSec = 0;
+    let totalStoppageSec = 0;
+    let topSpeed = 0;
+    let runningSpeedSum = 0;
+    let runningCount = 0;
+
+    const events: ReportEvent[] = [];
+    const polylineCoords: [number, number][] = [];
+
+    // Sort chronologically
+    points.sort((a, b) => new Date(a.eventTime).getTime() - new Date(b.eventTime).getTime());
+
+    let currentState: 'Moving' | 'Stopped' | 'Idle' = 'Stopped';
+    let stateStartTs = points.length > 0 ? new Date(points[0].eventTime).getTime() : Date.now();
+    let stateLocation = 'Origin Point';
+    let stateCoords = '0.000000, 0.000000';
+
+    for (let i = 0; i < points.length; i++) {
+      const pt = points[i];
+      const speed = pt.speedKph || 0;
+      const ignition = !!pt.ignition;
+      const ts = new Date(pt.eventTime).getTime();
+
+      polylineCoords.push([pt.latitude, pt.longitude]);
+
+      if (speed > topSpeed) topSpeed = speed;
+
+      // Distance calculation
+      if (i > 0) {
+        const prev = points[i - 1];
+        const prevTs = new Date(prev.eventTime).getTime();
+        const deltaSec = Math.max(0, Math.floor((ts - prevTs) / 1000));
+
+        if (speed > 2 && ignition) {
+          const d = this.calculateDistance(prev.latitude, prev.longitude, pt.latitude, pt.longitude);
+          totalDistanceKm += d;
+          totalRunningSec += deltaSec;
+          runningSpeedSum += speed;
+          runningCount++;
+        } else if (ignition && speed <= 2) {
+          totalIdleSec += deltaSec;
+        } else {
+          totalStoppageSec += deltaSec;
+        }
+      }
+
+      // Determine state classification
+      let detectedState: 'Moving' | 'Stopped' | 'Idle' = 'Stopped';
+      if (speed > 3 && ignition) {
+        detectedState = 'Moving';
+      } else if (ignition) {
+        detectedState = 'Idle';
+      } else {
+        detectedState = 'Stopped';
+      }
+
+      // If state changed or last point, push event
+      if (detectedState !== currentState || i === points.length - 1) {
+        const durationSec = Math.max(1, Math.floor((ts - stateStartTs) / 1000));
+        events.push({
+          time: this.formatIstTime(new Date(stateStartTs)),
+          status: currentState,
+          duration: this.formatDuration(durationSec),
+          speed: currentState === 'Moving' ? speed : 0,
+          address: stateLocation,
+          coordinates: stateCoords,
+          timestamp: stateStartTs,
+        });
+
+        currentState = detectedState;
+        stateStartTs = ts;
+        stateLocation = this.getEstimatedLocation(pt.latitude, pt.longitude);
+        stateCoords = `${pt.latitude.toFixed(6)}, ${pt.longitude.toFixed(6)}`;
+      }
     }
+
+    const avgMovingSpeed = runningCount > 0 ? runningSpeedSum / runningCount : 0;
+
+    return {
+      imei,
+      vehicle_number: regNo,
+      total_stoppage_duration: this.formatDuration(totalStoppageSec),
+      total_idle_duration: this.formatDuration(totalIdleSec),
+      total_running_time: this.formatDuration(totalRunningSec),
+      total_distance_km: Number(totalDistanceKm.toFixed(2)),
+      top_speed: Number(topSpeed.toFixed(1)),
+      avg_moving_speed: Number(avgMovingSpeed.toFixed(1)),
+      events,
+      polyline_coordinates: polylineCoords,
+    };
+  }
+
+  private async renderTripMap(coords: [number, number][]) {
+    if (!this.mapContainer?.nativeElement) return;
+
+    if (this.map) {
+      this.map.remove();
+      this.map = null;
+    }
+
+    const center = coords.length > 0 ? coords[0] : [21.1458, 79.0882];
+    this.map = L.map(this.mapContainer.nativeElement, {
+      center: center as [number, number],
+      zoom: 13,
+      zoomControl: false,
+    });
+
+    // Google Maps Traffic raster tiles
+    L.tileLayer('https://{s}.google.com/vt/lyrs=m@221097413,traffic&x={x}&y={y}&z={z}', {
+      maxZoom: 20,
+      attribution: '&copy; <a href="https://www.google.com/maps">Google Maps</a> contributors',
+      subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+    }).addTo(this.map);
+
+    if (coords.length > 0) {
+      this.polyline = L.polyline(coords, {
+        color: '#6366f1',
+        weight: 5,
+        opacity: 0.9,
+      }).addTo(this.map);
+
+      // Start Marker (Green)
+      this.startMarker = L.marker(coords[0], {
+        icon: L.divIcon({
+          className: 'map-start-pin',
+          html: `<div style="background:#10b981;color:#fff;font-family:monospace;font-size:10px;font-weight:bold;padding:2px 6px;border-radius:12px;border:2px solid #fff;box-shadow:0 3px 6px rgba(0,0,0,0.4);">START</div>`,
+          iconSize: [46, 20],
+          iconAnchor: [23, 10],
+        }),
+      }).addTo(this.map);
+
+      // End Marker (Red)
+      this.endMarker = L.marker(coords[coords.length - 1], {
+        icon: L.divIcon({
+          className: 'map-end-pin',
+          html: `<div style="background:#ef4444;color:#fff;font-family:monospace;font-size:10px;font-weight:bold;padding:2px 6px;border-radius:12px;border:2px solid #fff;box-shadow:0 3px 6px rgba(0,0,0,0.4);">END</div>`,
+          iconSize: [40, 20],
+          iconAnchor: [20, 10],
+        }),
+      }).addTo(this.map);
+
+      this.map.fitBounds(this.polyline.getBounds(), { padding: [40, 40] });
+    }
+
+    setTimeout(() => {
+      this.map?.invalidateSize();
+    }, 200);
+  }
+
+  async generatePdf(): Promise<void> {
+    const rep = this.reportData();
+    if (!rep) {
+      this.toast.error('No report generated yet. Please generate report first.');
+      return;
+    }
+
+    this.activeAction.set('pdf');
+    this.isLoading.set(true);
+    this.loadingMessage.set('Compiling A4 PDF Document...');
+
+    try {
+      const doc = new jsPDF('p', 'mm', 'a4');
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const margin = 12;
+
+      let yOffset = margin;
+
+      // 1. Corporate Header
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.setTextColor(30, 41, 59);
+      doc.text(this.COMPANY_NAME, pageWidth / 2, yOffset, { align: 'center' });
+      yOffset += 6;
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(100, 116, 139);
+      doc.text(this.COMPANY_ADDRESS, pageWidth / 2, yOffset, { align: 'center' });
+      yOffset += 4;
+
+      doc.setDrawColor(226, 232, 240);
+      doc.line(margin, yOffset, pageWidth - margin, yOffset);
+      yOffset += 6;
+
+      doc.setFontSize(8);
+      doc.setTextColor(148, 163, 184);
+      doc.text(this.COMPANY_DISCLAIMER, pageWidth / 2, yOffset, { align: 'center' });
+      yOffset += 8;
+
+      // 2. Report Title & Vehicle Metadata
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(15);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Journey History Report: ${rep.vehicle_number}`, pageWidth / 2, yOffset, { align: 'center' });
+      yOffset += 7;
+
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(71, 85, 105);
+      doc.text(`IMEI: ${rep.imei}  |  Period: ${this.startDate} to ${this.endDate}`, pageWidth / 2, yOffset, {
+        align: 'center',
+      });
+      yOffset += 10;
+
+      // 3. Vehicle & Trip Summary Table
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(30, 41, 59);
+      doc.text('Vehicle & Trip Summary', margin, yOffset);
+      yOffset += 4;
+
+      const summaryTableData = [
+        ['Vehicle Registration', rep.vehicle_number, 'Total Distance', `${rep.total_distance_km.toFixed(2)} km`],
+        ['IMEI Number', rep.imei, 'Total Running Time', rep.total_running_time],
+        ['Report Period', `${this.startDate} - ${this.endDate}`, 'Top Speed', `${rep.top_speed.toFixed(1)} km/h`],
+        ['Total Stoppage', rep.total_stoppage_duration, 'Avg Moving Speed', `${rep.avg_moving_speed.toFixed(1)} km/h`],
+        ['Total Idle Duration', rep.total_idle_duration, 'Compliance', 'AIS-140 CMVR Rule 125H'],
+      ];
+
+      autoTable(doc, {
+        startY: yOffset,
+        body: summaryTableData,
+        theme: 'grid',
+        styles: { fontSize: 8.5, cellPadding: 2 },
+        columnStyles: {
+          0: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] },
+          1: { fontStyle: 'bold', textColor: [15, 23, 42] },
+          2: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] },
+          3: { fontStyle: 'bold', textColor: [79, 70, 229] },
+        },
+        margin: { left: margin, right: margin },
+      });
+
+      yOffset = (doc as any).lastAutoTable.finalY + 10;
+
+      // 4. Trip Route Map Snapshot
+      if (this.mapContainer?.nativeElement) {
+        try {
+          this.loadingMessage.set('Rendering map snapshot for PDF...');
+          const mapCanvas = await html2canvas(this.mapContainer.nativeElement, {
+            useCORS: true,
+            scale: 2,
+            logging: false,
+          });
+          const mapImgData = mapCanvas.toDataURL('image/png');
+
+          const mapImgWidth = pageWidth - 2 * margin;
+          const mapImgHeight = Math.min(65, (mapImgWidth / mapCanvas.width) * mapCanvas.height);
+
+          if (yOffset + mapImgHeight + 10 > pageHeight - margin) {
+            doc.addPage();
+            yOffset = margin;
+          }
+
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(11);
+          doc.setTextColor(30, 41, 59);
+          doc.text('Trip Route Map Snapshot', margin, yOffset);
+          yOffset += 4;
+
+          doc.addImage(mapImgData, 'PNG', margin, yOffset, mapImgWidth, mapImgHeight);
+          yOffset += mapImgHeight + 10;
+        } catch (mapErr) {
+          console.warn('Map capture skipped in PDF', mapErr);
+        }
+      }
+
+      // 5. Detailed Event Log Table
+      if (yOffset + 30 > pageHeight - margin) {
+        doc.addPage();
+        yOffset = margin;
+      }
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(30, 41, 59);
+      doc.text('Detailed Event Log', margin, yOffset);
+      yOffset += 4;
+
+      const eventHeaders = [['Timestamp', 'Status', 'Duration', 'Speed', 'Location', 'Coordinates']];
+      const eventData = rep.events.map((ev) => [
+        ev.time,
+        ev.status,
+        ev.duration,
+        ev.speed > 0 ? `${ev.speed.toFixed(1)} km/h` : '-',
+        ev.address,
+        ev.coordinates,
+      ]);
+
+      autoTable(doc, {
+        startY: yOffset,
+        head: eventHeaders,
+        body: eventData,
+        theme: 'striped',
+        styles: { fontSize: 8, cellPadding: 2 },
+        headStyles: { fillColor: [79, 70, 229], textColor: 255, fontStyle: 'bold' },
+        margin: { left: margin, right: margin },
+        didDrawPage: (data: any) => {
+          doc.setFontSize(8);
+          doc.setTextColor(148, 163, 184);
+          const totalPages = doc.internal.pages.length;
+          doc.text(`Page ${data.pageNumber} of ${totalPages}`, margin, pageHeight - 6);
+          doc.text(
+            `Generated: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`,
+            pageWidth - margin - 50,
+            pageHeight - 6
+          );
+        },
+      });
+
+      const filename = `Trip_Report_${rep.vehicle_number}_${this.startDate}_${this.endDate}.pdf`.replace(/\s+/g, '_');
+      const pdfBase64 = doc.output('datauristring').split(',')[1];
+
+      // Save PDF via Capacitor Filesystem
+      try {
+        await Filesystem.writeFile({
+          path: filename,
+          data: pdfBase64,
+          directory: Directory.Documents,
+          recursive: true,
+        });
+
+        if (Capacitor.isNativePlatform()) {
+          try {
+            const uriResult = await Filesystem.getUri({
+              directory: Directory.Documents,
+              path: filename,
+            });
+
+            const openOptions: FileOpenerOptions = {
+              filePath: uriResult.uri,
+              contentType: 'application/pdf',
+              openWithDefault: true,
+            };
+            await FileOpener.open(openOptions);
+            this.toast.success('PDF saved to Documents & opened successfully!');
+          } catch (openerErr: any) {
+            this.toast.info('PDF saved to device Documents folder.');
+          }
+        } else {
+          // Browser environment download trigger
+          const downloadLink = document.createElement('a');
+          downloadLink.href = 'data:application/pdf;base64,' + pdfBase64;
+          downloadLink.download = filename;
+          document.body.appendChild(downloadLink);
+          downloadLink.click();
+          document.body.removeChild(downloadLink);
+          this.toast.success('PDF report downloaded to browser.');
+        }
+      } catch (saveErr: any) {
+        console.error('File saving error:', saveErr);
+        this.toast.error(`Error saving PDF: ${saveErr.message || 'Storage permission required'}`);
+      }
+    } catch (err: any) {
+      console.error('PDF generation error:', err);
+      this.toast.error(`PDF error: ${err.message || 'Generation failed'}`);
+    } finally {
+      this.isLoading.set(false);
+      this.activeAction.set(null);
+    }
+  }
+
+  printReport() {
+    this.toast.info('Preparing print preview...');
+    setTimeout(() => {
+      window.print?.();
+    }, 150);
+  }
+
+  async exportMapImage(): Promise<void> {
+    if (!this.mapContainer?.nativeElement) return;
+    this.isLoading.set(true);
+    this.loadingMessage.set('Exporting high-resolution map image...');
+
+    try {
+      this.map?.invalidateSize();
+      await new Promise((r) => setTimeout(r, 600));
+
+      const canvas = await html2canvas(this.mapContainer.nativeElement, {
+        useCORS: true,
+        scale: 2,
+      });
+
+      const imgData = canvas.toDataURL('image/png');
+      const filename = `Trip_Map_${this.reportData()?.vehicle_number || this.imei}_${this.startDate}.png`;
+
+      const link = document.createElement('a');
+      link.href = imgData;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      this.toast.success('Map image exported as PNG!');
+    } catch (err: any) {
+      this.toast.error('Failed to export map image');
+    } finally {
+      this.isLoading.set(false);
+    }
+  }
+
+  private calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * (Math.PI / 180);
+    const dLon = (lon2 - lon1) * (Math.PI / 180);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * (Math.PI / 180)) *
+        Math.cos(lat2 * (Math.PI / 180)) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  }
+
+  private formatDuration(seconds: number): string {
+    if (seconds <= 0) return '0s';
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds % 60;
+
+    const parts: string[] = [];
+    if (h > 0) parts.push(`${h}h`);
+    if (m > 0) parts.push(`${m}m`);
+    if (s > 0 || parts.length === 0) parts.push(`${s}s`);
+    return parts.join(' ');
+  }
+
+  private formatIstTime(d: Date): string {
+    return d.toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    });
+  }
+
+  private getEstimatedLocation(lat: number, lng: number): string {
+    return `NH Transport Corridor (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
   }
 }

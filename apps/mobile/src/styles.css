@@ -96,3 +96,43 @@ html, body {
   background: transparent;
   border: none;
 }
+
+/* Printable A4 Report Styles */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    overflow: visible !important;
+  }
+
+  .no-print,
+  .sticky,
+  header,
+  nav,
+  button,
+  .tab-bar,
+  app-mobile-tabs nav {
+    display: none !important;
+  }
+
+  .print-area {
+    display: block !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    padding: 0 !important;
+  }
+
+  .a4-preview {
+    box-shadow: none !important;
+    border: none !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  .page-break {
+    page-break-before: always;
+  }
+}
