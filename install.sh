@@ -60,8 +60,10 @@ if ! command -v docker &> /dev/null; then
     apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
     systemctl enable docker
     systemctl start docker
-    echo -e "${GREEN}>> Docker installed successfully.${NC}"
+    usermod -aG docker "${SUDO_USER:-$USER}" || true
+    echo -e "${GREEN}>> Docker installed successfully and user added to docker group.${NC}"
 else
+    usermod -aG docker "${SUDO_USER:-$USER}" || true
     echo -e "${GREEN}>> Docker is already installed: $(docker --version)${NC}"
 fi
 
