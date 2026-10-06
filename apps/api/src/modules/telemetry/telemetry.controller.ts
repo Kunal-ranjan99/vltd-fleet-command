@@ -30,6 +30,11 @@ export class TelemetryController {
     return this.telemetryService.getLatestPositions(query);
   }
 
+  @Get('reports')
+  getFleetReport(@Query() query: any) {
+    return this.telemetryService.getFleetReport(query);
+  }
+
   @Get('track/:deviceId')
   getDeviceTrack(
     @Param('deviceId') deviceId: string,

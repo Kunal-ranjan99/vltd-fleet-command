@@ -8,15 +8,21 @@
     "build:api": "npm run build --workspace=apps/api",
     "build:worker": "npm run build --workspace=apps/worker",
     "build:frontend": "npm run build --workspace=apps/frontend",
+    "build:mobile": "npm run build --prefix apps/mobile",
     "start:api": "npm run start:dev --workspace=apps/api",
     "start:worker": "npm run start:dev --workspace=apps/worker",
     "start:simulator": "npm run start --workspace=apps/simulator",
     "start:frontend": "npm run start --workspace=apps/frontend",
+    "start:mobile": "npm run start --prefix apps/mobile",
     "prisma:generate": "npm run prisma:generate --workspace=apps/api",
     "prisma:migrate": "npm run prisma:migrate --workspace=apps/api",
     "prisma:seed": "npm run prisma:seed --workspace=apps/api",
     "test:contracts": "npm run test --workspace=packages/shared"
   },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "devDependencies": {
     "typescript": "^5.6.3"
   }

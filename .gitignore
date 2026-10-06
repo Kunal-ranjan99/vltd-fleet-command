@@ -41,3 +41,12 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Mobile & Android Build Outputs
+*.apk
+*.aab
+.gradle/
+**/android/app/build/
+**/android/.gradle/
+**/android/build/
+
