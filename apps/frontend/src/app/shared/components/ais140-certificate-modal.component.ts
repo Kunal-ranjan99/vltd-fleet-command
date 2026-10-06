@@ -1,4 +1,4 @@
-import { Component, inject, signal, input, output, effect, HostListener, OnDestroy } from '@angular/core';
+import { Component, inject, signal, input, output, effect, HostListener, OnDestroy, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DomSanitizer, SafeHtml, SafeUrl } from '@angular/platform-browser';
 import { ApiService } from '../../core/services/api.service';
@@ -12,15 +12,15 @@ import { QrCodeUtil } from '../../core/utils/qr.util';
   template: `
     @if (isOpen()) {
       <div
-        class="certificate-modal-overlay fixed inset-0 z-[99999] flex items-start sm:items-center justify-center p-2 sm:p-4 md:p-6 bg-slate-950/85 backdrop-blur-md overflow-y-auto"
+        class="certificate-modal-overlay fixed inset-0 z-[99999] flex flex-col items-center justify-start sm:justify-center p-2 sm:p-4 bg-slate-950/85 backdrop-blur-md overflow-hidden"
         (click)="close()"
       >
         <div
-          class="relative w-full max-w-4xl my-auto bg-base-100 border border-base-300 text-base-content rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] z-[100000]"
+          class="relative w-full max-w-4xl h-[calc(100vh-1rem)] sm:h-[calc(100vh-2rem)] my-auto bg-base-100 border border-base-300 text-base-content rounded-xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col z-[100000]"
           (click)="$event.stopPropagation()"
         >
           <!-- Modal Sticky Action Header (Always Visible on Top of Screen) -->
-          <div class="sticky top-0 z-50 p-4 bg-base-200/98 backdrop-blur-md border-b border-base-300 flex items-center justify-between shrink-0 shadow-xs print:hidden">
+          <div class="sticky top-0 z-50 p-3 sm:p-4 bg-base-200/98 backdrop-blur-md border-b border-base-300 flex items-center justify-between shrink-0 shadow-xs print:hidden">
             <div class="flex items-center gap-2">
               <span class="text-xl">📜</span>
               <div>
@@ -43,8 +43,8 @@ import { QrCodeUtil } from '../../core/utils/qr.util';
             </div>
           </div>
 
-          <!-- Printable Certificate Sheet Area -->
-          <div class="p-4 sm:p-6 bg-slate-100/60 dark:bg-slate-900/40 print:p-0 print:bg-white overflow-y-auto flex-1">
+          <!-- Printable Certificate Sheet Area (Expands till bottom footer) -->
+          <div class="p-3 sm:p-6 bg-slate-100/60 dark:bg-slate-900/40 print:p-0 print:bg-white overflow-y-auto flex-1">
           @if (loading()) {
             <div class="py-20 text-center space-y-3 bg-white rounded-xl border border-slate-200">
               <span class="loading loading-spinner loading-lg text-primary"></span>
@@ -294,6 +294,7 @@ export class Ais140CertificateModalComponent implements OnDestroy {
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private sanitizer = inject(DomSanitizer);
+  private el = inject(ElementRef);
 
   isOpen = input<boolean>(false);
   deviceId = input<string>('');
@@ -310,6 +311,9 @@ export class Ais140CertificateModalComponent implements OnDestroy {
       const devId = this.deviceId();
       if (open) {
         document.body.classList.add('certificate-modal-active');
+        if (this.el.nativeElement.parentNode !== document.body) {
+          document.body.appendChild(this.el.nativeElement);
+        }
         if (devId) {
           this.fetchCertificate(devId);
         }
@@ -321,6 +325,9 @@ export class Ais140CertificateModalComponent implements OnDestroy {
 
   ngOnDestroy() {
     document.body.classList.remove('certificate-modal-active');
+    if (this.el.nativeElement.parentNode === document.body) {
+      this.el.nativeElement.remove();
+    }
   }
 
   @HostListener('window:keydown', ['$event'])

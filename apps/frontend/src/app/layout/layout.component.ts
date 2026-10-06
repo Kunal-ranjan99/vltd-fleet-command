@@ -26,7 +26,7 @@ import { LoadingService } from '../core/services/loading.service';
         <app-topbar></app-topbar>
 
         <main class="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-5 md:p-6 bg-slate-50 dark:bg-[#0b0f19]">
-          <div class="max-w-7xl mx-auto w-full animate-fade-in-up">
+          <div class="max-w-7xl mx-auto w-full">
             <router-outlet></router-outlet>
           </div>
         </main>
