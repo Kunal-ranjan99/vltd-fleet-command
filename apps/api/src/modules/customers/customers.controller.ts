@@ -21,7 +21,8 @@ export class CustomersController {
   createTicket(@Body() body: any, @Request() req: any) {
     return this.customersService.createTicket({
       ...body,
-      assignedUserId: body.assignedUserId || req.user.id,
+      organizationId: req.user?.organizationId,
+      assignedUserId: body.assignedUserId || req.user?.id,
     });
   }
 

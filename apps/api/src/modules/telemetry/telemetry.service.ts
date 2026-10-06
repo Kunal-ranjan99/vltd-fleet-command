@@ -318,6 +318,8 @@ export class TelemetryService {
         OR: [{ id: deviceId }, { imei: deviceId }],
       },
       include: {
+        oem: true,
+        model: true,
         latestPosition: true,
         customerAssignments: {
           where: { unassignedAt: null },
@@ -371,6 +373,9 @@ export class TelemetryService {
     return {
       deviceId: device.id,
       imei: device.imei,
+      manufacturer: device.oem?.name || 'AIS-140 Certified Manufacturer',
+      oemName: device.oem?.name || 'AIS-140',
+      modelName: device.model?.modelName || 'Standard',
       vehicleRegistration: device.customerAssignments[0]?.vehicle?.registrationNumber,
       pointCount: points.length,
       points,

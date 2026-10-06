@@ -2,15 +2,14 @@ import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterOutlet } from '@angular/router';
 import { ToastService } from './core/services/toast.service';
-import { StatusBar, Style } from '@capacitor/status-bar';
-import { Capacitor } from '@capacitor/core';
+import { ThemeService } from './core/services/theme.service';
 
 @Component({
   selector: 'app-root',
   standalone: true,
   imports: [CommonModule, RouterOutlet],
   template: `
-    <div class="h-full w-full bg-slate-950 text-slate-100 flex flex-col font-sans select-none overflow-hidden">
+    <div class="h-full w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col font-sans select-none overflow-hidden transition-colors duration-200">
       <!-- In-app Premium Toast Notifications (top floating overlay) -->
       <div class="fixed top-safe inset-x-0 z-50 pointer-events-none p-4 flex flex-col items-center gap-2">
         @for (toast of toastService.toasts(); track toast.id) {
@@ -24,7 +23,8 @@ import { Capacitor } from '@capacitor/core';
             }"
           >
             <!-- Toast Icon -->
-            <div class="p-1.5 rounded-xl shrink-0"
+            <div
+              class="p-1.5 rounded-xl shrink-0"
               [ngClass]="{
                 'bg-emerald-500/20 text-emerald-400': toast.type === 'success',
                 'bg-rose-500/20 text-rose-400': toast.type === 'error',
@@ -83,16 +83,9 @@ import { Capacitor } from '@capacitor/core';
 })
 export class AppComponent implements OnInit {
   toastService = inject(ToastService);
+  themeService = inject(ThemeService);
 
-  async ngOnInit() {
-    if (Capacitor.isNativePlatform()) {
-      try {
-        await StatusBar.setStyle({ style: Style.Dark });
-        await StatusBar.setBackgroundColor({ color: '#020617' });
-        await StatusBar.setOverlaysWebView({ overlay: false });
-      } catch (err) {
-        console.warn('Native StatusBar initialization skipped on web', err);
-      }
-    }
+  ngOnInit() {
+    this.themeService.initTheme();
   }
 }

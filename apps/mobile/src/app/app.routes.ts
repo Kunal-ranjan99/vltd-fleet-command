@@ -49,6 +49,11 @@ export const routes: Routes = [
           import('./features/reports/reports.component').then((m) => m.MobileReportsComponent),
       },
       {
+        path: 'support',
+        loadComponent: () =>
+          import('./features/support/service-support.component').then((m) => m.MobileServiceSupportComponent),
+      },
+      {
         path: 'settings',
         loadComponent: () =>
           import('./features/settings/settings.component').then((m) => m.MobileSettingsComponent),

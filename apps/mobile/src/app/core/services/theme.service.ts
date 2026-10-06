@@ -1,0 +1,100 @@
+import { Injectable, signal } from '@angular/core';
+import { Preferences } from '@capacitor/preferences';
+import { StatusBar, Style } from '@capacitor/status-bar';
+import { Capacitor } from '@capacitor/core';
+
+export type AppThemeMode = 'dark' | 'light' | 'system';
+
+@Injectable({
+  providedIn: 'root',
+})
+export class ThemeService {
+  private readonly THEME_KEY = 'fleetcommand_theme_mode';
+
+  currentTheme = signal<AppThemeMode>('dark');
+  isDarkMode = signal<boolean>(true);
+
+  constructor() {
+    this.initTheme();
+  }
+
+  async initTheme() {
+    let saved: AppThemeMode = 'dark';
+    try {
+      const pref = await Preferences.get({ key: this.THEME_KEY });
+      if (pref.value && (pref.value === 'dark' || pref.value === 'light' || pref.value === 'system')) {
+        saved = pref.value as AppThemeMode;
+      } else {
+        const local = localStorage.getItem(this.THEME_KEY);
+        if (local && (local === 'dark' || local === 'light' || local === 'system')) {
+          saved = local as AppThemeMode;
+        }
+      }
+    } catch (_) {}
+
+    this.setTheme(saved);
+
+    // Listen to system changes if in system mode
+    if (window.matchMedia) {
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        if (this.currentTheme() === 'system') {
+          this.applyTheme(this.resolveEffectiveTheme('system'));
+        }
+      });
+    }
+  }
+
+  async setTheme(mode: AppThemeMode) {
+    this.currentTheme.set(mode);
+    try {
+      await Preferences.set({ key: this.THEME_KEY, value: mode });
+      localStorage.setItem(this.THEME_KEY, mode);
+    } catch (_) {}
+
+    const effective = this.resolveEffectiveTheme(mode);
+    this.applyTheme(effective);
+  }
+
+  private resolveEffectiveTheme(mode: AppThemeMode): 'dark' | 'light' {
+    if (mode === 'system') {
+      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    return mode;
+  }
+
+  private applyTheme(effective: 'dark' | 'light') {
+    const isDark = effective === 'dark';
+    this.isDarkMode.set(isDark);
+
+    const docEl = document.documentElement;
+    const body = document.body;
+
+    if (isDark) {
+      docEl.classList.add('dark');
+      docEl.classList.remove('light');
+      docEl.setAttribute('data-theme', 'dark');
+      body.classList.add('dark');
+      body.classList.remove('light');
+    } else {
+      docEl.classList.add('light');
+      docEl.classList.remove('dark');
+      docEl.setAttribute('data-theme', 'light');
+      body.classList.add('light');
+      body.classList.remove('dark');
+    }
+
+    // Update meta theme color
+    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+    if (metaThemeColor) {
+      metaThemeColor.setAttribute('content', isDark ? '#020617' : '#f8fafc');
+    }
+
+    // Update Capacitor StatusBar
+    if (Capacitor.isPluginAvailable('StatusBar')) {
+      try {
+        StatusBar.setBackgroundColor({ color: isDark ? '#020617' : '#f8fafc' }).catch(() => {});
+        StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light }).catch(() => {});
+      } catch (_) {}
+    }
+  }
+}

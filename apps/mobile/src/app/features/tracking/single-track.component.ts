@@ -10,7 +10,7 @@ import * as L from 'leaflet';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="h-screen w-screen flex flex-col relative select-none bg-slate-950 text-white font-sans">
+    <div class="h-screen w-screen flex flex-col relative select-none bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200">
       <!-- Fullscreen Map -->
       <div #mapContainer class="flex-1 w-full h-full z-0"></div>
 
@@ -18,25 +18,25 @@ import * as L from 'leaflet';
       <div class="absolute top-0 left-0 right-0 pt-safe px-4 z-10 pointer-events-none flex items-center justify-between">
         <button
           (click)="goBack()"
-          class="pointer-events-auto w-10 h-10 rounded-2xl bg-slate-900/90 backdrop-blur-md text-white border border-white/10 shadow-lg flex items-center justify-center text-sm font-bold active:scale-95 transition-all"
+          class="pointer-events-auto w-10 h-10 rounded-2xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md text-slate-800 dark:text-white border border-slate-200 dark:border-white/10 shadow-lg flex items-center justify-center text-sm font-bold active:scale-95 transition-all"
         >
           ←
         </button>
 
-        <div class="pointer-events-auto px-3.5 py-1.5 rounded-2xl bg-slate-900/90 backdrop-blur-md border border-white/10 shadow-lg text-center">
-          <div class="inline-flex items-center gap-1 font-mono font-black text-xs text-amber-400">
-            <span>{{ vehicle()?.vehicleRegistration || 'VEHICLE' }}</span>
+        <div class="pointer-events-auto px-4 py-1.5 rounded-2xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-white/10 shadow-lg text-center transition-colors">
+          <div class="inline-flex items-center gap-1 font-mono font-black text-xs text-amber-500 dark:text-amber-400">
+            <span>{{ vehicle()?.vehicleRegistration || 'LIVE RADAR' }}</span>
           </div>
-          <div class="text-[9px] font-mono text-emerald-400 flex items-center justify-center gap-1">
+          <div class="text-[9px] font-mono text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-1">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            LIVE RADAR
+            ACTIVE TELEMETRY STREAM
           </div>
         </div>
 
         <button
           (click)="toggleFollow()"
-          class="pointer-events-auto w-10 h-10 rounded-2xl bg-slate-900/90 backdrop-blur-md border border-white/10 shadow-lg flex items-center justify-center text-sm active:scale-95 transition-all"
-          [ngClass]="isFollowing() ? 'text-indigo-400 border-indigo-500/40' : 'text-slate-400'"
+          class="pointer-events-auto w-10 h-10 rounded-2xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-white/10 shadow-lg flex items-center justify-center text-sm active:scale-95 transition-all"
+          [ngClass]="isFollowing() ? 'text-indigo-600 dark:text-indigo-400 border-indigo-500/40' : 'text-slate-400'"
           title="Toggle Auto Follow"
         >
           🎯
@@ -45,26 +45,31 @@ import * as L from 'leaflet';
 
       <!-- Bottom Floating Telemetry HUD -->
       @if (vehicle(); as v) {
-        <div class="absolute bottom-6 left-4 right-4 z-10 pointer-events-auto">
-          <div class="p-4 rounded-3xl bg-slate-900/95 backdrop-blur-2xl border border-white/15 shadow-2xl space-y-3">
+        <div class="absolute bottom-6 left-3 right-3 z-10 pointer-events-auto max-w-md mx-auto">
+          <div class="p-4 rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200 dark:border-white/15 shadow-2xl space-y-3 transition-colors">
             <!-- Speed Gauge & Ignition Row -->
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-3">
                 <!-- Large Digital Speed Display -->
-                <div class="w-14 h-14 rounded-2xl bg-slate-950 border border-white/10 flex flex-col items-center justify-center shadow-inner">
-                  <span class="text-xl font-black font-mono text-emerald-400 leading-none">
+                <div class="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-white/10 flex flex-col items-center justify-center shadow-inner">
+                  <span class="text-xl font-black font-mono text-emerald-600 dark:text-emerald-400 leading-none">
                     {{ v.speedKph }}
                   </span>
-                  <span class="text-[8px] font-mono text-slate-500 uppercase">km/h</span>
+                  <span class="text-[8px] font-mono text-slate-400 dark:text-slate-500 uppercase">km/h</span>
                 </div>
 
                 <div>
-                  <h3 class="text-sm font-bold font-mono text-white select-all">
+                  <h3 class="text-sm font-bold font-mono text-slate-900 dark:text-white select-all">
                     {{ v.vehicleRegistration }}
                   </h3>
-                  <p class="text-[10px] font-mono text-slate-400 select-all">
+                  <p class="text-[10px] font-mono text-slate-500 dark:text-slate-400 select-all">
                     IMEI: {{ v.imei }}
                   </p>
+                  @if (v.oemName) {
+                    <span class="text-[9px] font-mono text-indigo-600 dark:text-indigo-400">
+                      OEM: {{ v.oemName }}
+                    </span>
+                  }
                 </div>
               </div>
 
@@ -73,42 +78,50 @@ import * as L from 'leaflet';
                 <span
                   class="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold border"
                   [ngClass]="v.ignition
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                    : 'bg-rose-500/20 text-rose-300 border-rose-500/30'"
+                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border-emerald-500/30'
+                    : 'bg-rose-500/10 text-rose-600 dark:text-rose-300 border-rose-500/30'"
                 >
                   {{ v.ignition ? '⚡ IGNITION ON' : '⭕ ENGINE OFF' }}
                 </span>
-                <div class="text-[10px] font-mono text-slate-500">
-                  {{ v.batteryVoltage || 12.6 }}V • {{ v.satelliteCount || 14 }} Sats
+                <div class="text-[9px] font-mono text-slate-400">
+                  {{ formatTime(v.eventTime) }}
                 </div>
               </div>
             </div>
 
-            <!-- Current Address / GPS Coordinates -->
-            <div class="p-2.5 bg-slate-950/80 rounded-2xl border border-white/5 flex items-center justify-between text-xs font-mono">
-              <span class="text-slate-400 text-[11px] truncate max-w-[200px] select-all">
-                📍 {{ v.latitude | number:'1.5-5' }}, {{ v.longitude | number:'1.5-5' }}
-              </span>
-
-              <span class="text-[10px] font-mono text-indigo-400">
-                Heading {{ v.headingDeg }}°
-              </span>
+            <!-- Telemetry Stats Row -->
+            <div class="grid grid-cols-3 gap-2 text-center p-2 bg-slate-100 dark:bg-slate-950/80 rounded-2xl border border-slate-200 dark:border-white/5 font-mono text-xs">
+              <div>
+                <span class="text-[9px] text-slate-500 block font-sans">Battery</span>
+                <span class="font-bold text-slate-800 dark:text-slate-200">{{ v.batteryVoltage }}V</span>
+              </div>
+              <div>
+                <span class="text-[9px] text-slate-500 block font-sans">Satellites</span>
+                <span class="font-bold text-slate-800 dark:text-slate-200">{{ v.satelliteCount }} Sats</span>
+              </div>
+              <div>
+                <span class="text-[9px] text-slate-500 block font-sans">Heading</span>
+                <span class="font-bold text-slate-800 dark:text-slate-200">{{ v.headingDeg }}°</span>
+              </div>
             </div>
 
-            <!-- Action Buttons -->
-            <div class="flex gap-2 pt-1">
+            <!-- Action Buttons Row -->
+            <div class="flex gap-2 pt-1 font-mono text-xs">
+              <!-- Service Support Shortcut Button -->
               <button
-                (click)="shareLocation(v)"
-                class="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-mono text-xs font-semibold border border-white/10 transition-colors flex items-center justify-center gap-1.5"
+                (click)="openServiceSupport(v)"
+                class="px-3 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-2xl font-semibold border border-slate-200 dark:border-white/10 transition-all flex items-center justify-center gap-1.5 active:scale-95"
+                title="Raise Service Request"
               >
-                <span>🔗</span> Share Link
+                <span>🛠️</span> Support
               </button>
 
+              <!-- Route Playback Replay Button -->
               <button
                 (click)="openPlayback(v)"
-                class="flex-1 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-mono text-xs font-bold shadow-md shadow-indigo-600/30 transition-all flex items-center justify-center gap-1.5"
+                class="flex-1 py-2.5 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white rounded-2xl font-bold shadow-md shadow-indigo-600/30 transition-all flex items-center justify-center gap-1.5 active:scale-95"
               >
-                <span>⏪</span> Trip Playback
+                <span>⏪</span> Route Playback
               </button>
             </div>
           </div>
@@ -129,22 +142,20 @@ export class MobileSingleTrackComponent implements OnInit, AfterViewInit, OnDest
   private marker: L.Marker | null = null;
   private pollTimer: any = null;
 
+  vehicleId = signal<string>('');
   vehicle = signal<MobileDevicePosition | null>(null);
   isFollowing = signal<boolean>(true);
 
   ngOnInit() {
-    const id = this.route.snapshot.paramMap.get('id');
+    const id = this.route.snapshot.paramMap.get('id') || '';
+    this.vehicleId.set(id);
+
     const existing = this.fleet.devices().find((d) => d.deviceId === id || d.imei === id);
     if (existing) {
       this.vehicle.set(existing);
-    } else {
-      this.fetchVehicle(id);
     }
 
-    // Poll vehicle position every 3 seconds
-    this.pollTimer = setInterval(() => {
-      this.fetchVehicle(id);
-    }, 3000);
+    this.startPolling();
   }
 
   ngAfterViewInit() {
@@ -152,32 +163,21 @@ export class MobileSingleTrackComponent implements OnInit, AfterViewInit, OnDest
   }
 
   ngOnDestroy() {
-    if (this.pollTimer) clearInterval(this.pollTimer);
+    this.stopPolling();
     if (this.map) {
       this.map.remove();
       this.map = null;
     }
   }
 
-  private fetchVehicle(id: string | null) {
-    if (!id) return;
-    this.fleet.loadLatestPositions().subscribe(() => {
-      const updated = this.fleet.devices().find((d) => d.deviceId === id || d.imei === id);
-      if (updated) {
-        this.vehicle.set(updated);
-        this.updateMarker(updated);
-      }
-    });
-  }
-
   private initMap() {
+    if (!this.mapElement) return;
+
     const v = this.vehicle();
-    const center: [number, number] = v?.latitude && v?.longitude
-      ? [v.latitude, v.longitude]
-      : [21.1458, 79.0882];
+    const initialCenter: [number, number] = v ? [v.latitude, v.longitude] : [21.1458, 79.0882];
 
     this.map = L.map(this.mapElement.nativeElement, {
-      center,
+      center: initialCenter,
       zoom: 16,
       zoomControl: false,
     });
@@ -193,10 +193,10 @@ export class MobileSingleTrackComponent implements OnInit, AfterViewInit, OnDest
   }
 
   private updateMarker(v: MobileDevicePosition) {
-    if (!this.map || !v.latitude || !v.longitude) return;
+    if (!this.map) return;
 
     const latLng: [number, number] = [v.latitude, v.longitude];
-    const icon = this.createVehicleIcon(v);
+    const icon = this.createVehicleIcon(v.headingDeg, v.category);
 
     if (this.marker) {
       this.marker.setLatLng(latLng);
@@ -210,48 +210,77 @@ export class MobileSingleTrackComponent implements OnInit, AfterViewInit, OnDest
     }
   }
 
-  private createVehicleIcon(device: MobileDevicePosition): L.DivIcon {
-    let color = '#10b981';
-    if (device.category === 'STOPPED') color = '#ef4444';
-    if (device.category === 'IDLE') color = '#f59e0b';
-    const heading = device.headingDeg || 0;
+  private createVehicleIcon(heading: number, category?: string): L.DivIcon {
+    let color = '#94a3b8';
+    if (category === 'MOVING') color = '#10b981';
+    else if (category === 'IDLE') color = '#f59e0b';
+    else if (category === 'STOPPED') color = '#f43f5e';
 
     const html = `
       <div style="transform: rotate(${heading}deg); width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.6));">
-        <div style="background-color: ${color}; width: 32px; height: 32px; border-radius: 50%; border: 3px solid #ffffff; display: flex; align-items: center; justify-content: center; color: #ffffff; font-size: 16px;">
+        <div style="background-color: ${color}; width: 32px; height: 32px; border-radius: 50%; border: 3px solid #ffffff; display: flex; align-items: center; justify-content: center; color: #ffffff; font-size: 14px; font-weight: bold;">
           ▲
         </div>
       </div>
     `;
 
     return L.divIcon({
-      className: 'vehicle-marker-icon',
+      className: 'vehicle-track-marker',
       html,
       iconSize: [44, 44],
       iconAnchor: [22, 22],
     });
   }
 
+  private startPolling() {
+    this.pollTimer = setInterval(() => {
+      this.fleet.loadLatestPositions().subscribe({
+        next: (items) => {
+          const id = this.vehicleId();
+          const updated = items.find((d) => d.deviceId === id || d.imei === id);
+          if (updated) {
+            this.vehicle.set(updated);
+            this.updateMarker(updated);
+          }
+        },
+      });
+    }, 4000);
+  }
+
+  private stopPolling() {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+  }
+
   toggleFollow() {
     this.isFollowing.set(!this.isFollowing());
     if (this.isFollowing() && this.vehicle()) {
       const v = this.vehicle()!;
-      this.map?.panTo([v.latitude, v.longitude], { animate: true });
-      this.toast.info('Auto Follow active');
+      this.map?.setView([v.latitude, v.longitude], 16, { animate: true });
+    }
+  }
+
+  openPlayback(v: MobileDevicePosition) {
+    this.router.navigate(['/device', v.deviceId || v.imei, 'playback']);
+  }
+
+  openServiceSupport(v: MobileDevicePosition) {
+    this.router.navigate(['/tabs/support'], { queryParams: { deviceId: v.deviceId, imei: v.imei } });
+  }
+
+  formatTime(d: any): string {
+    if (!d) return '';
+    try {
+      const dt = new Date(d);
+      return dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    } catch {
+      return '';
     }
   }
 
   goBack() {
     this.router.navigate(['/tabs/fleet']);
-  }
-
-  shareLocation(v: MobileDevicePosition) {
-    const url = `https://www.google.com/maps?q=${v.latitude},${v.longitude}`;
-    navigator.clipboard?.writeText(url);
-    this.toast.success('Live location copied to clipboard!');
-  }
-
-  openPlayback(v: MobileDevicePosition) {
-    this.router.navigate(['/device', v.deviceId, 'playback']);
   }
 }

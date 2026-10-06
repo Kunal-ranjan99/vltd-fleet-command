@@ -49,20 +49,20 @@ export interface ReportSummary {
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="min-h-full flex flex-col bg-slate-950 text-white font-sans pb-16 select-none">
+    <div class="min-h-full flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans pb-16 select-none transition-colors duration-200">
       <!-- Fixed Sticky Filter Header (Hidden in Print) -->
-      <div class="no-print sticky top-0 z-20 bg-slate-900/95 backdrop-blur-xl border-b border-white/10 pt-safe px-4 pb-3 shadow-xl space-y-3">
+      <div class="no-print sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-b border-slate-200 dark:border-white/10 pt-safe px-4 pb-3 shadow-sm dark:shadow-xl space-y-3">
         <!-- Header Title Bar -->
         <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <span class="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center text-sm font-bold">
+          <div class="flex items-center gap-2.5">
+            <span class="w-9 h-9 rounded-2xl bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20 dark:border-amber-500/30 flex items-center justify-center text-lg font-bold">
               📊
             </span>
             <div>
-              <h2 class="text-sm font-bold font-mono tracking-tight text-white">
+              <h2 class="text-sm font-bold font-mono tracking-tight text-slate-900 dark:text-white">
                 Trip Journey Reports
               </h2>
-              <span class="text-[10px] font-mono text-emerald-400">
+              <span class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">
                 AIS-140 Compliance • Max 4 Days
               </span>
             </div>
@@ -81,7 +81,7 @@ export interface ReportSummary {
             </button>
             <button
               (click)="printReport()"
-              class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-mono font-bold border border-white/10 flex items-center gap-1 transition-all active:scale-95"
+              class="px-2.5 py-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-xl text-xs font-mono font-bold border border-slate-300 dark:border-white/10 flex items-center gap-1 transition-all active:scale-95"
               title="Print Report"
             >
               <span>🖨️</span>
@@ -91,12 +91,12 @@ export interface ReportSummary {
 
         <!-- Vehicle Selection Dropdown / IMEI Input -->
         <div class="space-y-1">
-          <label class="block text-[10px] font-mono text-slate-400">Select Vehicle / Enter IMEI</label>
+          <label class="block text-[10px] font-mono text-slate-500 dark:text-slate-400">Select Vehicle / Enter IMEI</label>
           <div class="flex gap-2">
             <select
               [(ngModel)]="imei"
               (change)="onVehicleSelectChange()"
-              class="flex-1 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
+              class="flex-1 px-3 py-2 bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:border-indigo-500"
             >
               <option value="">-- Choose Registered Vehicle --</option>
               @for (v of fleet.devices(); track v.deviceId) {
@@ -109,7 +109,7 @@ export interface ReportSummary {
               type="text"
               [(ngModel)]="imei"
               placeholder="Or Type IMEI"
-              class="w-32 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
+              class="w-32 px-3 py-2 bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:border-indigo-500"
             />
           </div>
         </div>
@@ -119,28 +119,28 @@ export interface ReportSummary {
           <button
             (click)="selectPreset(1)"
             class="px-3 py-1 rounded-lg text-[10px] font-mono font-semibold transition-all shrink-0"
-            [ngClass]="activePresetDays() === 1 ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'"
+            [ngClass]="activePresetDays() === 1 ? 'bg-indigo-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
           >
             Today
           </button>
           <button
             (click)="selectPreset(2)"
             class="px-3 py-1 rounded-lg text-[10px] font-mono font-semibold transition-all shrink-0"
-            [ngClass]="activePresetDays() === 2 ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'"
+            [ngClass]="activePresetDays() === 2 ? 'bg-indigo-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
           >
             2 Days
           </button>
           <button
             (click)="selectPreset(3)"
             class="px-3 py-1 rounded-lg text-[10px] font-mono font-semibold transition-all shrink-0"
-            [ngClass]="activePresetDays() === 3 ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'"
+            [ngClass]="activePresetDays() === 3 ? 'bg-indigo-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
           >
             3 Days
           </button>
           <button
             (click)="selectPreset(4)"
             class="px-3 py-1 rounded-lg text-[10px] font-mono font-semibold transition-all shrink-0"
-            [ngClass]="activePresetDays() === 4 ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'"
+            [ngClass]="activePresetDays() === 4 ? 'bg-indigo-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
           >
             4 Days (Max)
           </button>
@@ -149,22 +149,22 @@ export interface ReportSummary {
         <!-- Calendar Date Range Inputs -->
         <div class="grid grid-cols-2 gap-2 text-xs font-mono">
           <div>
-            <label class="block text-[10px] text-slate-400 mb-1">Start Date</label>
+            <label class="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">Start Date</label>
             <input
               type="date"
               [(ngModel)]="startDate"
               (change)="onDateChange()"
-              class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500"
+              class="w-full px-2.5 py-1.5 bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
             />
           </div>
 
           <div>
-            <label class="block text-[10px] text-slate-400 mb-1">End Date (≤ 4 Days)</label>
+            <label class="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">End Date (≤ 4 Days)</label>
             <input
               type="date"
               [(ngModel)]="endDate"
               (change)="onDateChange()"
-              class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500"
+              class="w-full px-2.5 py-1.5 bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
             />
           </div>
         </div>
@@ -185,7 +185,7 @@ export interface ReportSummary {
         @if (isLoading()) {
           <div class="text-center py-16 space-y-3">
             <span class="loading loading-spinner loading-lg text-indigo-500"></span>
-            <p class="text-xs font-mono text-slate-400">{{ loadingMessage() }}</p>
+            <p class="text-xs font-mono text-slate-500 dark:text-slate-400">{{ loadingMessage() }}</p>
           </div>
         } @else if (!reportData()) {
           <!-- Empty State Placeholder -->
@@ -193,10 +193,10 @@ export interface ReportSummary {
             <div class="w-16 h-16 mx-auto rounded-3xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-3xl">
               📋
             </div>
-            <h3 class="text-sm font-bold font-mono text-white">
+            <h3 class="text-sm font-bold font-mono text-slate-900 dark:text-white">
               Ready to Generate Report
             </h3>
-            <p class="text-xs text-slate-400 leading-relaxed">
+            <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
               Select your vehicle and date interval above (up to 4 days) to compile trip metrics, route map, and chronological event logs.
             </p>
           </div>
@@ -205,43 +205,43 @@ export interface ReportSummary {
           <div
             #reportOutputDiv
             id="reportOutput"
-            class="a4-preview w-full max-w-3xl bg-slate-900 border border-white/10 rounded-3xl p-4 sm:p-6 shadow-2xl space-y-5 text-slate-100"
+            class="a4-preview w-full max-w-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-3xl p-4 sm:p-6 shadow-xl dark:shadow-2xl space-y-5 text-slate-800 dark:text-slate-100 transition-colors"
           >
-            <!-- 1. Executive Corporate Header -->
-            <div class="border-b border-white/10 pb-4 text-center space-y-1">
+            <!-- 1. Executive Manufacturer Header -->
+            <div class="border-b border-slate-200 dark:border-white/10 pb-4 text-center space-y-1">
               <div class="flex items-center justify-center gap-2 mb-1">
                 <span class="w-6 h-6 rounded-lg bg-indigo-600 text-white font-black text-xs flex items-center justify-center">
-                  M
+                  🏭
                 </span>
-                <h1 class="text-xs sm:text-sm font-black font-mono tracking-wider text-white uppercase">
-                  {{ COMPANY_NAME }}
+                <h1 class="text-xs sm:text-sm font-black font-mono tracking-wider text-slate-900 dark:text-white uppercase">
+                  {{ getManufacturerName() }}
                 </h1>
               </div>
-              <p class="text-[10px] text-slate-400 font-mono">
-                {{ COMPANY_ADDRESS }}
+              <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                CMVR Rule 125H & MoRTH AIS-140 Approved Vehicle Location Tracking Unit
               </p>
-              <div class="text-[9px] text-slate-500 font-mono italic">
-                {{ COMPANY_DISCLAIMER }}
+              <div class="text-[9px] text-slate-400 dark:text-slate-500 font-mono italic">
+                System-certified telematics report • Zero manual alteration permissible
               </div>
             </div>
 
             <!-- 2. Report Metadata Bar -->
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-slate-950/80 rounded-2xl border border-white/5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-slate-100 dark:bg-slate-950/80 rounded-2xl border border-slate-200 dark:border-white/5 font-mono">
               <div>
-                <span class="text-[9px] font-mono text-slate-400 uppercase tracking-wider block">Vehicle Registration</span>
-                <span class="text-sm font-black font-mono text-amber-400">
+                <span class="text-[9px] text-slate-500 dark:text-slate-400 uppercase tracking-wider block">Vehicle Registration</span>
+                <span class="text-sm font-black text-amber-600 dark:text-amber-400">
                   {{ reportData()?.vehicle_number || 'N/A' }}
                 </span>
               </div>
               <div>
-                <span class="text-[9px] font-mono text-slate-400 uppercase tracking-wider block">IMEI Number</span>
-                <span class="text-xs font-bold font-mono text-slate-200">
+                <span class="text-[9px] text-slate-500 dark:text-slate-400 uppercase tracking-wider block">IMEI Number</span>
+                <span class="text-xs font-bold text-slate-800 dark:text-slate-200">
                   {{ reportData()?.imei }}
                 </span>
               </div>
               <div>
-                <span class="text-[9px] font-mono text-slate-400 uppercase tracking-wider block">Report Period</span>
-                <span class="text-xs font-bold font-mono text-indigo-400">
+                <span class="text-[9px] text-slate-500 dark:text-slate-400 uppercase tracking-wider block">Report Period</span>
+                <span class="text-xs font-bold text-indigo-600 dark:text-indigo-400">
                   {{ startDate }} to {{ endDate }}
                 </span>
               </div>
@@ -249,55 +249,55 @@ export interface ReportSummary {
 
             <!-- 3. Vehicle & Trip Summary (Grid of 9 Vibrant Metric Cards) -->
             <div #summaryDetailsWrapper class="space-y-2">
-              <h3 class="text-xs font-bold font-mono text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+              <h3 class="text-xs font-bold font-mono text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
                 <span>📈</span> Vehicle & Trip Summary
               </h3>
 
               <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono">
                 <!-- Total Distance -->
-                <div class="p-3 rounded-2xl bg-gradient-to-br from-indigo-950/40 to-slate-950 border border-indigo-500/30">
-                  <span class="text-[10px] text-indigo-300 block">Total Distance</span>
-                  <span class="text-base font-black text-white">
-                    {{ reportData()?.total_distance_km?.toFixed(2) }} <small class="text-xs text-indigo-400 font-normal">km</small>
+                <div class="p-3 rounded-2xl bg-indigo-50/50 dark:bg-gradient-to-br dark:from-indigo-950/40 dark:to-slate-950 border border-indigo-200 dark:border-indigo-500/30">
+                  <span class="text-[10px] text-indigo-600 dark:text-indigo-300 block">Total Distance</span>
+                  <span class="text-base font-black text-slate-900 dark:text-white">
+                    {{ reportData()?.total_distance_km?.toFixed(2) }} <small class="text-xs text-indigo-500 font-normal">km</small>
                   </span>
                 </div>
 
                 <!-- Total Running Time -->
-                <div class="p-3 rounded-2xl bg-gradient-to-br from-emerald-950/40 to-slate-950 border border-emerald-500/30">
-                  <span class="text-[10px] text-emerald-300 block">Total Running Time</span>
-                  <span class="text-base font-black text-white">
+                <div class="p-3 rounded-2xl bg-emerald-50/50 dark:bg-gradient-to-br dark:from-emerald-950/40 dark:to-slate-950 border border-emerald-200 dark:border-emerald-500/30">
+                  <span class="text-[10px] text-emerald-600 dark:text-emerald-300 block">Total Running Time</span>
+                  <span class="text-base font-black text-slate-900 dark:text-white">
                     {{ reportData()?.total_running_time }}
                   </span>
                 </div>
 
                 <!-- Top Speed -->
-                <div class="p-3 rounded-2xl bg-gradient-to-br from-rose-950/40 to-slate-950 border border-rose-500/30">
-                  <span class="text-[10px] text-rose-300 block">Top Speed</span>
-                  <span class="text-base font-black text-white">
-                    {{ reportData()?.top_speed?.toFixed(1) }} <small class="text-xs text-rose-400 font-normal">km/h</small>
+                <div class="p-3 rounded-2xl bg-rose-50/50 dark:bg-gradient-to-br dark:from-rose-950/40 dark:to-slate-950 border border-rose-200 dark:border-rose-500/30">
+                  <span class="text-[10px] text-rose-600 dark:text-rose-300 block">Top Speed</span>
+                  <span class="text-base font-black text-slate-900 dark:text-white">
+                    {{ reportData()?.top_speed?.toFixed(1) }} <small class="text-xs text-rose-500 font-normal">km/h</small>
                   </span>
                 </div>
 
                 <!-- Avg Running Speed -->
-                <div class="p-3 rounded-2xl bg-gradient-to-br from-cyan-950/40 to-slate-950 border border-cyan-500/30">
-                  <span class="text-[10px] text-cyan-300 block">Avg Moving Speed</span>
-                  <span class="text-base font-black text-white">
-                    {{ reportData()?.avg_moving_speed?.toFixed(1) }} <small class="text-xs text-cyan-400 font-normal">km/h</small>
+                <div class="p-3 rounded-2xl bg-cyan-50/50 dark:bg-gradient-to-br dark:from-cyan-950/40 dark:to-slate-950 border border-cyan-200 dark:border-cyan-500/30">
+                  <span class="text-[10px] text-cyan-600 dark:text-cyan-300 block">Avg Moving Speed</span>
+                  <span class="text-base font-black text-slate-900 dark:text-white">
+                    {{ reportData()?.avg_moving_speed?.toFixed(1) }} <small class="text-xs text-cyan-500 font-normal">km/h</small>
                   </span>
                 </div>
 
                 <!-- Total Stoppage Duration -->
-                <div class="p-3 rounded-2xl bg-gradient-to-br from-amber-950/40 to-slate-950 border border-amber-500/30">
-                  <span class="text-[10px] text-amber-300 block">Total Stoppage</span>
-                  <span class="text-base font-black text-white">
+                <div class="p-3 rounded-2xl bg-amber-50/50 dark:bg-gradient-to-br dark:from-amber-950/40 dark:to-slate-950 border border-amber-200 dark:border-amber-500/30">
+                  <span class="text-[10px] text-amber-600 dark:text-amber-300 block">Total Stoppage</span>
+                  <span class="text-base font-black text-slate-900 dark:text-white">
                     {{ reportData()?.total_stoppage_duration }}
                   </span>
                 </div>
 
                 <!-- Total Idle Duration -->
-                <div class="p-3 rounded-2xl bg-gradient-to-br from-purple-950/40 to-slate-950 border border-purple-500/30">
-                  <span class="text-[10px] text-purple-300 block">Total Idle</span>
-                  <span class="text-base font-black text-white">
+                <div class="p-3 rounded-2xl bg-purple-50/50 dark:bg-gradient-to-br dark:from-purple-950/40 dark:to-slate-950 border border-purple-200 dark:border-purple-500/30">
+                  <span class="text-[10px] text-purple-600 dark:text-purple-300 block">Total Idle</span>
+                  <span class="text-base font-black text-slate-900 dark:text-white">
                     {{ reportData()?.total_idle_duration }}
                   </span>
                 </div>
@@ -307,12 +307,12 @@ export interface ReportSummary {
             <!-- 4. Trip Route Map Section -->
             <div class="space-y-2">
               <div class="flex items-center justify-between">
-                <h3 class="text-xs font-bold font-mono text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                <h3 class="text-xs font-bold font-mono text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
                   <span>🗺️</span> Trip Route Map
                 </h3>
                 <button
                   (click)="exportMapImage()"
-                  class="no-print text-[10px] font-mono text-indigo-400 hover:text-indigo-300 flex items-center gap-1"
+                  class="no-print text-[10px] font-mono text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
                 >
                   <span>📷 Export Map PNG</span>
                 </button>
@@ -321,20 +321,20 @@ export interface ReportSummary {
               <div
                 #mapContainer
                 id="map"
-                class="w-full h-72 sm:h-80 rounded-2xl overflow-hidden border border-white/10 shadow-inner z-0"
+                class="w-full h-72 sm:h-80 rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 shadow-inner z-0"
               ></div>
             </div>
 
             <!-- 5. Detailed Event Log Table -->
             <div class="space-y-2 pt-2">
-              <h3 class="text-xs font-bold font-mono text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+              <h3 class="text-xs font-bold font-mono text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
                 <span>📑</span> Detailed Event Log ({{ reportData()?.events?.length || 0 }} entries)
               </h3>
 
-              <div class="overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/80">
+              <div class="overflow-x-auto rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-950/80">
                 <table class="w-full text-left text-xs font-mono">
                   <thead>
-                    <tr class="bg-slate-800/80 text-[10px] uppercase text-slate-300 border-b border-white/10">
+                    <tr class="bg-slate-100 dark:bg-slate-800/80 text-[10px] uppercase text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-white/10">
                       <th class="p-2.5">Timestamp</th>
                       <th class="p-2.5">Status</th>
                       <th class="p-2.5">Duration</th>
@@ -343,29 +343,29 @@ export interface ReportSummary {
                       <th class="p-2.5">Coordinates</th>
                     </tr>
                   </thead>
-                  <tbody class="divide-y divide-white/5">
+                  <tbody class="divide-y divide-slate-200 dark:divide-white/5">
                     @for (ev of reportData()?.events; track $index) {
-                      <tr class="hover:bg-white/5 transition-colors">
-                        <td class="p-2.5 text-slate-300 whitespace-nowrap text-[11px]">{{ ev.time }}</td>
+                      <tr class="hover:bg-slate-100/60 dark:hover:bg-white/5 transition-colors">
+                        <td class="p-2.5 text-slate-700 dark:text-slate-300 whitespace-nowrap text-[11px]">{{ ev.time }}</td>
                         <td class="p-2.5">
                           @if (ev.status === 'Moving') {
-                            <span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                            <span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
                               Moving
                             </span>
                           } @else if (ev.status === 'Stopped') {
-                            <span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">
+                            <span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30">
                               Stopped
                             </span>
                           } @else {
-                            <span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                            <span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                               Idle
                             </span>
                           }
                         </td>
-                        <td class="p-2.5 text-slate-400 text-[11px]">{{ ev.duration }}</td>
-                        <td class="p-2.5 text-slate-200 text-[11px] font-bold">{{ ev.speed > 0 ? ev.speed + ' km/h' : '-' }}</td>
-                        <td class="p-2.5 text-slate-300 text-[11px] max-w-xs truncate">{{ ev.address }}</td>
-                        <td class="p-2.5 text-slate-400 text-[10px] whitespace-nowrap">{{ ev.coordinates }}</td>
+                        <td class="p-2.5 text-slate-500 dark:text-slate-400 text-[11px]">{{ ev.duration }}</td>
+                        <td class="p-2.5 text-slate-800 dark:text-slate-200 text-[11px] font-bold">{{ ev.speed > 0 ? ev.speed + ' km/h' : '-' }}</td>
+                        <td class="p-2.5 text-slate-600 dark:text-slate-300 text-[11px] max-w-xs truncate">{{ ev.address }}</td>
+                        <td class="p-2.5 text-slate-500 dark:text-slate-400 text-[10px] whitespace-nowrap">{{ ev.coordinates }}</td>
                       </tr>
                     }
                     @if (!reportData()?.events || reportData()?.events?.length === 0) {
@@ -381,8 +381,8 @@ export interface ReportSummary {
             </div>
 
             <!-- Footer Compliance Stamp -->
-            <div class="pt-4 border-t border-white/10 text-center text-[10px] font-mono text-slate-500">
-              Generated by FleetCommand Platform • MoRTH AIS-140 CMVR Rule 125H Verified
+            <div class="pt-4 border-t border-slate-200 dark:border-white/10 text-center text-[10px] font-mono text-slate-500">
+              Verified by OEM Backend System • MoRTH AIS-140 CMVR Rule 125H Fitment Protocol
             </div>
           </div>
         }
@@ -399,13 +399,10 @@ export class MobileReportsComponent implements OnInit, AfterViewInit, OnDestroy 
   private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
 
-  COMPANY_NAME = 'MENTATION TECHNOLOGIES PRIVATE LIMITED';
-  COMPANY_ADDRESS = 'Ground Floor- B/116, P C Colony, Kankarbagh, Patna - 800020';
-  COMPANY_DISCLAIMER = 'This is a system-generated report and does not require a stamp or signature.';
-
   imei = '';
   startDate = '';
   endDate = '';
+  deviceManufacturer = signal<string>('');
 
   activePresetDays = signal<number>(3);
   isLoading = signal<boolean>(false);
@@ -447,6 +444,17 @@ export class MobileReportsComponent implements OnInit, AfterViewInit, OnDestroy 
       this.map.remove();
       this.map = null;
     }
+  }
+
+  getManufacturerName(): string {
+    if (this.deviceManufacturer()) {
+      return this.deviceManufacturer().toUpperCase();
+    }
+    const current = this.fleet.devices().find((d) => d.imei === this.imei || d.deviceId === this.imei);
+    if (current?.oemName && current.oemName !== 'AIS-140' && current.oemName !== 'AIS-140 OEM') {
+      return `${current.oemName.toUpperCase()} TELEMATICS & VLTD OEM`;
+    }
+    return 'VLTD CERTIFIED MANUFACTURER (AIS-140)';
   }
 
   onVehicleSelectChange() {
@@ -511,6 +519,9 @@ export class MobileReportsComponent implements OnInit, AfterViewInit, OnDestroy 
       next: async (res) => {
         const rawPoints = res?.points || [];
         const regNo = res?.vehicleRegistration || this.getVehicleReg(imei);
+        if (res?.manufacturer || res?.oemName) {
+          this.deviceManufacturer.set(res.manufacturer || res.oemName);
+        }
 
         const summary = this.buildTripSummary(imei, regNo, rawPoints);
         this.reportData.set(summary);
@@ -708,18 +719,19 @@ export class MobileReportsComponent implements OnInit, AfterViewInit, OnDestroy 
       const margin = 12;
 
       let yOffset = margin;
+      const manufacturer = this.getManufacturerName();
 
-      // 1. Corporate Header
+      // 1. Corporate / Manufacturer Header
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(14);
       doc.setTextColor(30, 41, 59);
-      doc.text(this.COMPANY_NAME, pageWidth / 2, yOffset, { align: 'center' });
+      doc.text(manufacturer, pageWidth / 2, yOffset, { align: 'center' });
       yOffset += 6;
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9);
       doc.setTextColor(100, 116, 139);
-      doc.text(this.COMPANY_ADDRESS, pageWidth / 2, yOffset, { align: 'center' });
+      doc.text('CMVR Rule 125H & MoRTH AIS-140 Approved Vehicle Location Tracking Unit', pageWidth / 2, yOffset, { align: 'center' });
       yOffset += 4;
 
       doc.setDrawColor(226, 232, 240);
@@ -728,7 +740,7 @@ export class MobileReportsComponent implements OnInit, AfterViewInit, OnDestroy 
 
       doc.setFontSize(8);
       doc.setTextColor(148, 163, 184);
-      doc.text(this.COMPANY_DISCLAIMER, pageWidth / 2, yOffset, { align: 'center' });
+      doc.text('System-certified telematics report | Zero manual alteration permissible', pageWidth / 2, yOffset, { align: 'center' });
       yOffset += 8;
 
       // 2. Report Title & Vehicle Metadata

@@ -222,14 +222,21 @@ export class CustomersService {
   }
 
   // Service Tickets
-  async getTickets(params: { status?: string; priority?: string; page?: number; limit?: number }) {
+  async getTickets(params: { status?: string; priority?: string; page?: number; limit?: number; deviceId?: string; customerId?: string }) {
     const page = Number(params.page) || 1;
-    const limit = Number(params.limit) || 25;
+    const limit = Number(params.limit) || 50;
     const skip = (page - 1) * limit;
 
     const where: any = {};
     if (params.status) where.status = params.status;
     if (params.priority) where.priority = params.priority;
+    if (params.customerId) where.customerId = params.customerId;
+    if (params.deviceId) {
+      where.OR = [
+        { deviceId: params.deviceId },
+        { device: { imei: params.deviceId } },
+      ];
+    }
 
     const [total, items] = await Promise.all([
       this.prisma.serviceTicket.count({ where }),
@@ -239,7 +246,17 @@ export class CustomersService {
         take: limit,
         include: {
           customer: true,
-          device: { include: { oem: true, model: true } },
+          device: {
+            include: {
+              oem: true,
+              model: true,
+              customerAssignments: {
+                where: { unassignedAt: null },
+                include: { vehicle: true },
+                take: 1,
+              },
+            },
+          },
           assignedUser: { select: { id: true, fullName: true, email: true } },
         },
         orderBy: { createdAt: 'desc' },
@@ -249,19 +266,74 @@ export class CustomersService {
     return { items, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
   }
 
-  async createTicket(data: { customerId: string; deviceId?: string; title: string; description: string; priority?: string; assignedUserId?: string }) {
+  async createTicket(data: { customerId?: string; deviceId?: string; title: string; description: string; priority?: string; assignedUserId?: string; organizationId?: string }) {
+    let customerId = data.customerId;
+
+    // Resolve device if IMEI or deviceId was passed
+    let actualDeviceId: string | undefined = undefined;
+    if (data.deviceId) {
+      const foundDevice = await this.prisma.device.findFirst({
+        where: { OR: [{ id: data.deviceId }, { imei: data.deviceId }] },
+        include: {
+          customerAssignments: {
+            where: { unassignedAt: null },
+            take: 1,
+          },
+        },
+      });
+      if (foundDevice) {
+        actualDeviceId = foundDevice.id;
+        if (!customerId && foundDevice.customerAssignments.length > 0) {
+          customerId = foundDevice.customerAssignments[0].customerId;
+        }
+      }
+    }
+
+    if (!customerId) {
+      const firstCustomer = await this.prisma.customer.findFirst();
+      if (firstCustomer) {
+        customerId = firstCustomer.id;
+      } else {
+        const org = await this.prisma.organization.findFirst();
+        const createdCustomer = await this.prisma.customer.create({
+          data: {
+            organizationId: data.organizationId || org?.id || '',
+            companyName: 'Fleet Mobile User',
+            primaryContactName: 'Fleet Operator',
+            phone: '9876543210',
+            whatsappNumber: '9876543210',
+          },
+        });
+        customerId = createdCustomer.id;
+      }
+    }
+
     const count = await this.prisma.serviceTicket.count();
     const ticketNumber = `TCK-2026-${String(count + 1).padStart(4, '0')}`;
 
     return this.prisma.serviceTicket.create({
       data: {
         ticketNumber,
-        customerId: data.customerId,
-        deviceId: data.deviceId,
+        customerId,
+        deviceId: actualDeviceId,
         title: data.title,
         description: data.description,
         priority: data.priority || 'MEDIUM',
         assignedUserId: data.assignedUserId,
+      },
+      include: {
+        customer: true,
+        device: {
+          include: {
+            oem: true,
+            model: true,
+            customerAssignments: {
+              where: { unassignedAt: null },
+              include: { vehicle: true },
+              take: 1,
+            },
+          },
+        },
       },
     });
   }

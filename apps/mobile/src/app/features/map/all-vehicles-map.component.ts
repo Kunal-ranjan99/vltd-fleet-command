@@ -10,25 +10,25 @@ import * as L from 'leaflet';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="h-full w-full flex flex-col relative select-none bg-slate-950">
+    <div class="h-full w-full flex flex-col relative select-none bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200">
       <!-- Fullscreen Map Container -->
       <div #mapContainer class="flex-1 w-full h-full z-0"></div>
 
       <!-- Floating Top HUD Controls -->
       <div class="absolute top-0 left-0 right-0 pt-safe px-4 z-10 pointer-events-none flex items-center justify-between">
-        <div class="pointer-events-auto px-3 py-1.5 rounded-xl bg-slate-900/90 backdrop-blur-md border border-white/10 shadow-lg flex items-center gap-2">
+        <div class="pointer-events-auto px-3.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-xl border border-slate-200 dark:border-white/10 shadow-lg flex items-center gap-2 transition-colors">
           <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          <span class="text-xs font-mono font-bold text-white">
+          <span class="text-xs font-mono font-bold text-slate-900 dark:text-white">
             {{ fleet.devices().length }} Fleet Vehicles
           </span>
-          <span class="text-[10px] text-slate-400 font-mono">100% Free OSM Map</span>
+          <span class="text-[9px] text-slate-500 dark:text-slate-400 font-mono">Google Traffic</span>
         </div>
 
-        <div class="pointer-events-auto flex items-center gap-2">
+        <div class="pointer-events-auto flex items-center gap-1.5">
           <!-- Fit All Bounds Button -->
           <button
             (click)="fitAllBounds()"
-            class="w-9 h-9 rounded-xl bg-slate-900/90 backdrop-blur-md hover:bg-slate-800 text-white border border-white/10 shadow-lg flex items-center justify-center text-sm active:scale-95 transition-all"
+            class="w-9 h-9 rounded-2xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-white border border-slate-200 dark:border-white/10 shadow-lg flex items-center justify-center text-sm active:scale-95 transition-all"
             title="Fit All Vehicles"
           >
             🎯
@@ -37,7 +37,7 @@ import * as L from 'leaflet';
           <!-- Refresh Button -->
           <button
             (click)="reloadFleet()"
-            class="w-9 h-9 rounded-xl bg-slate-900/90 backdrop-blur-md hover:bg-slate-800 text-white border border-white/10 shadow-lg flex items-center justify-center text-sm active:scale-95 transition-all"
+            class="w-9 h-9 rounded-2xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-white border border-slate-200 dark:border-white/10 shadow-lg flex items-center justify-center text-sm active:scale-95 transition-all"
             title="Refresh Map"
           >
             🔄
@@ -47,58 +47,58 @@ import * as L from 'leaflet';
 
       <!-- Bottom Selected Vehicle Quick Drawer -->
       @if (selectedVehicle(); as v) {
-        <div class="absolute bottom-4 left-4 right-4 z-20 pointer-events-auto animate-fade-in-up">
-          <div class="p-4 rounded-2xl bg-slate-900/95 backdrop-blur-xl border border-white/15 shadow-2xl space-y-3">
+        <div class="absolute bottom-4 left-3 right-3 z-20 pointer-events-auto animate-fade-in-up max-w-md mx-auto">
+          <div class="p-4 rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200 dark:border-white/15 shadow-2xl space-y-3 transition-colors">
             <div class="flex items-start justify-between">
               <div>
-                <div class="inline-flex items-center gap-1 px-2.5 py-0.5 bg-amber-400 text-slate-950 rounded font-mono font-black text-xs">
+                <div class="inline-flex items-center gap-1 px-2.5 py-0.5 bg-amber-400 text-slate-950 rounded-lg font-mono font-black text-xs shadow-inner">
                   <span class="text-[9px] px-0.5 bg-blue-900 text-white rounded font-sans font-bold">IND</span>
                   <span>{{ v.vehicleRegistration }}</span>
                 </div>
-                <div class="text-[11px] font-mono text-slate-400 mt-1 select-all">
+                <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-1 select-all">
                   IMEI: {{ v.imei }} • {{ v.customerName }}
                 </div>
               </div>
 
               <button
                 (click)="selectedVehicle.set(null)"
-                class="text-slate-400 hover:text-white p-1 text-xs"
+                class="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 text-xs"
               >
                 ✕
               </button>
             </div>
 
-            <div class="grid grid-cols-3 gap-2 text-center p-2 bg-slate-950/80 rounded-xl border border-white/5 font-mono text-xs">
+            <div class="grid grid-cols-3 gap-2 text-center p-2 bg-slate-50 dark:bg-slate-950/80 rounded-2xl border border-slate-200 dark:border-white/5 font-mono text-xs">
               <div>
-                <span class="text-[10px] text-slate-500 block font-sans">Speed</span>
-                <span class="font-bold text-white">{{ v.speedKph }} km/h</span>
+                <span class="text-[9px] text-slate-500 block font-sans">Speed</span>
+                <span class="font-bold text-slate-900 dark:text-white">{{ v.speedKph }} km/h</span>
               </div>
               <div>
-                <span class="text-[10px] text-slate-500 block font-sans">Ignition</span>
-                <span [ngClass]="v.ignition ? 'text-emerald-400' : 'text-slate-400'">
+                <span class="text-[9px] text-slate-500 block font-sans">Ignition</span>
+                <span [ngClass]="v.ignition ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-400'">
                   {{ v.ignition ? '⚡ ON' : '⭕ OFF' }}
                 </span>
               </div>
               <div>
-                <span class="text-[10px] text-slate-500 block font-sans">Battery</span>
-                <span class="text-slate-200">{{ v.batteryVoltage }}V</span>
+                <span class="text-[9px] text-slate-500 block font-sans">Battery</span>
+                <span class="text-slate-700 dark:text-slate-200 font-semibold">{{ v.batteryVoltage }}V</span>
               </div>
             </div>
 
             <!-- Action Buttons -->
-            <div class="flex gap-2 pt-1">
+            <div class="flex gap-2 pt-1 font-mono text-xs">
               <button
                 (click)="openPlayback(v)"
-                class="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-mono text-xs font-semibold border border-white/10 transition-colors flex items-center justify-center gap-1.5"
+                class="flex-1 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-2xl font-semibold border border-slate-200 dark:border-white/10 transition-all flex items-center justify-center gap-1.5 active:scale-95"
               >
-                <span>⏪</span> Route Playback
+                <span>⏪</span> Replay
               </button>
 
               <button
                 (click)="openLiveTrack(v)"
-                class="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-mono text-xs font-bold shadow-md shadow-indigo-600/30 transition-all flex items-center justify-center gap-1.5"
+                class="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-2xl font-bold shadow-md shadow-indigo-600/30 transition-all flex items-center justify-center gap-1.5 active:scale-95"
               >
-                <span>🛰️</span> Live Follow
+                <span>🛰️</span> Track Live
               </button>
             </div>
           </div>
@@ -135,7 +135,8 @@ export class MobileAllVehiclesMapComponent implements OnInit, AfterViewInit, OnD
   }
 
   private initMap() {
-    // Centered on India geographic centroid (Nagpur: 21.1458, 79.0882)
+    if (!this.mapElement) return;
+
     this.map = L.map(this.mapElement.nativeElement, {
       center: [21.1458, 79.0882],
       zoom: 5,
@@ -149,95 +150,91 @@ export class MobileAllVehiclesMapComponent implements OnInit, AfterViewInit, OnD
       subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
     }).addTo(this.map);
 
-    this.renderMarkers();
-    setTimeout(() => this.fitAllBounds(), 500);
+    this.renderFleetMarkers();
   }
 
-  reloadFleet() {
-    this.fleet.loadLatestPositions().subscribe({
-      next: () => {
-        this.renderMarkers();
-        this.toast.info('Fleet positions refreshed');
-      },
-    });
-  }
-
-  private renderMarkers() {
+  private renderFleetMarkers() {
     if (!this.map) return;
 
     const devices = this.fleet.devices();
-    const currentDeviceIds = new Set(devices.map((d) => d.deviceId));
+    if (devices.length === 0) return;
 
-    // Remove obsolete markers
-    for (const [id, marker] of this.markersMap.entries()) {
-      if (!currentDeviceIds.has(id)) {
-        this.map.removeLayer(marker);
-        this.markersMap.delete(id);
-      }
-    }
+    const bounds = L.latLngBounds([]);
 
-    // Add or update markers
-    devices.forEach((device) => {
-      if (!device.latitude || !device.longitude) return;
+    devices.forEach((d) => {
+      const latLng: [number, number] = [d.latitude, d.longitude];
+      bounds.extend(latLng);
 
-      const latLng: [number, number] = [device.latitude, device.longitude];
-      const icon = this.createVehicleIcon(device);
+      const icon = this.createVehicleMarker(d);
 
-      let marker = this.markersMap.get(device.deviceId);
+      let marker = this.markersMap.get(d.deviceId);
       if (marker) {
         marker.setLatLng(latLng);
         marker.setIcon(icon);
       } else {
         marker = L.marker(latLng, { icon }).addTo(this.map!);
         marker.on('click', () => {
-          this.selectedVehicle.set(device);
+          this.selectedVehicle.set(d);
+          this.map?.panTo(latLng, { animate: true });
         });
-        this.markersMap.set(device.deviceId, marker);
+        this.markersMap.set(d.deviceId, marker);
       }
     });
+
+    if (devices.length > 0 && !this.selectedVehicle()) {
+      this.map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
+    }
   }
 
-  private createVehicleIcon(device: MobileDevicePosition): L.DivIcon {
-    let color = '#ef4444'; // Stopped
-    if (device.category === 'MOVING') color = '#10b981'; // Moving
-    else if (device.category === 'IDLE') color = '#f59e0b'; // Idle
-    else if (device.category === 'OFFLINE') color = '#64748b'; // Offline
+  private createVehicleMarker(d: MobileDevicePosition): L.DivIcon {
+    let color = '#94a3b8'; // offline
+    if (d.category === 'MOVING') color = '#10b981';
+    else if (d.category === 'IDLE') color = '#f59e0b';
+    else if (d.category === 'STOPPED') color = '#f43f5e';
 
-    const heading = device.headingDeg || 0;
+    const heading = d.headingDeg || 0;
+    const reg = d.vehicleRegistration ? d.vehicleRegistration.slice(-4) : d.imei.slice(-4);
 
     const html = `
-      <div style="transform: rotate(${heading}deg); width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));">
-        <div style="background-color: ${color}; width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid #ffffff; display: flex; align-items: center; justify-content: center; color: #ffffff; font-size: 14px;">
+      <div style="display: flex; flex-direction: column; align-items: center; filter: drop-shadow(0 3px 6px rgba(0,0,0,0.5)); cursor: pointer;">
+        <div style="background-color: #0f172a; border: 1.5px solid #ffffff; color: #ffffff; font-family: monospace; font-size: 9px; font-weight: 800; padding: 1px 4px; border-radius: 6px; white-space: nowrap; margin-bottom: 2px;">
+          ${reg}
+        </div>
+        <div style="transform: rotate(${heading}deg); width: 28px; height: 28px; border-radius: 50%; background-color: ${color}; border: 2.5px solid #ffffff; display: flex; align-items: center; justify-content: center; color: #ffffff; font-size: 11px;">
           ▲
         </div>
       </div>
     `;
 
     return L.divIcon({
-      className: 'vehicle-marker-icon',
+      className: 'fleet-marker',
       html,
-      iconSize: [34, 34],
-      iconAnchor: [17, 17],
+      iconSize: [36, 44],
+      iconAnchor: [18, 40],
     });
   }
 
   fitAllBounds() {
-    if (!this.map) return;
-    const devices = this.fleet.devices().filter((d) => d.latitude && d.longitude);
-    if (devices.length === 0) return;
-
-    const latLngs = devices.map((d) => [d.latitude, d.longitude] as [number, number]);
-    const bounds = L.latLngBounds(latLngs);
-    this.map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
+    if (!this.map || this.fleet.devices().length === 0) return;
+    const bounds = L.latLngBounds([]);
+    this.fleet.devices().forEach((d) => bounds.extend([d.latitude, d.longitude]));
+    this.map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
   }
 
-  openLiveTrack(device: MobileDevicePosition) {
-    this.fleet.selectedDevice.set(device);
-    this.router.navigate(['/device', device.deviceId, 'track']);
+  reloadFleet() {
+    this.fleet.loadLatestPositions().subscribe({
+      next: () => {
+        this.renderFleetMarkers();
+        this.toast.success('Fleet map refreshed');
+      },
+    });
   }
 
-  openPlayback(device: MobileDevicePosition) {
-    this.fleet.selectedDevice.set(device);
-    this.router.navigate(['/device', device.deviceId, 'playback']);
+  openLiveTrack(v: MobileDevicePosition) {
+    this.router.navigate(['/device', v.deviceId || v.imei, 'track']);
+  }
+
+  openPlayback(v: MobileDevicePosition) {
+    this.router.navigate(['/device', v.deviceId || v.imei, 'playback']);
   }
 }

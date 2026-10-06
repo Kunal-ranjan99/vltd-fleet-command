@@ -29,7 +29,7 @@ export interface PlaybackWaypoint {
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="h-screen w-screen flex flex-col relative select-none bg-slate-950 text-white font-sans overflow-hidden">
+    <div class="h-screen w-screen flex flex-col relative select-none bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans overflow-hidden transition-colors duration-200">
       <!-- Fullscreen Map Canvas -->
       <div #mapContainer class="flex-1 w-full h-full z-0"></div>
 
@@ -37,27 +37,27 @@ export interface PlaybackWaypoint {
       <div class="absolute top-0 left-0 right-0 pt-safe px-4 z-20 pointer-events-none flex items-center justify-between">
         <button
           (click)="goBack()"
-          class="pointer-events-auto w-10 h-10 rounded-2xl bg-slate-900/90 backdrop-blur-md text-white border border-white/10 shadow-xl flex items-center justify-center text-sm font-bold active:scale-95 transition-all"
+          class="pointer-events-auto w-10 h-10 rounded-2xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md text-slate-800 dark:text-white border border-slate-200 dark:border-white/10 shadow-xl flex items-center justify-center text-sm font-bold active:scale-95 transition-all"
         >
           ←
         </button>
 
-        <div class="pointer-events-auto px-4 py-1.5 rounded-2xl bg-slate-900/90 backdrop-blur-md border border-white/10 shadow-xl text-center">
-          <div class="font-mono font-black text-xs text-amber-400">
+        <div class="pointer-events-auto px-4 py-1.5 rounded-2xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-white/10 shadow-xl text-center">
+          <div class="font-mono font-black text-xs text-amber-500 dark:text-amber-400">
             {{ vehicle()?.vehicleRegistration || imei() || 'ROUTE PLAYBACK' }}
           </div>
-          <div class="text-[9px] font-mono text-emerald-400 flex items-center justify-center gap-1">
+          <div class="text-[9px] font-mono text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-1">
             <span>●</span>
             <span>{{ totalKm() }} km traveled</span>
-            <span class="text-slate-500">•</span>
-            <span class="text-slate-400">{{ points().length }} points</span>
+            <span class="text-slate-400">•</span>
+            <span class="text-slate-500 dark:text-slate-400">{{ points().length }} points</span>
           </div>
         </div>
 
         <!-- Date Range Filter Trigger Button -->
         <button
           (click)="showDateModal.set(!showDateModal())"
-          class="pointer-events-auto w-10 h-10 rounded-2xl bg-slate-900/90 backdrop-blur-md text-amber-400 border border-white/10 shadow-xl flex items-center justify-center text-sm active:scale-95 transition-all"
+          class="pointer-events-auto w-10 h-10 rounded-2xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md text-amber-500 dark:text-amber-400 border border-slate-200 dark:border-white/10 shadow-xl flex items-center justify-center text-sm active:scale-95 transition-all"
           title="Change Date Range"
         >
           📅
@@ -66,43 +66,43 @@ export interface PlaybackWaypoint {
 
       <!-- Date Range Picker Modal / Sheet -->
       @if (showDateModal()) {
-        <div class="absolute inset-0 z-30 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-          <div class="w-full max-w-sm bg-slate-900 border border-white/10 rounded-3xl p-5 space-y-4 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+        <div class="absolute inset-0 z-30 bg-black/60 dark:bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+          <div class="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-3xl p-5 space-y-4 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
                 <span class="text-lg">📅</span>
-                <h3 class="text-xs font-bold font-mono text-white uppercase tracking-wider">
+                <h3 class="text-xs font-bold font-mono text-slate-900 dark:text-white uppercase tracking-wider">
                   Select Journey Window
                 </h3>
               </div>
               <button
                 (click)="showDateModal.set(false)"
-                class="w-7 h-7 rounded-full bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center text-xs"
+                class="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center justify-center text-xs"
               >
                 ✕
               </button>
             </div>
 
-            <p class="text-[11px] text-slate-400 font-mono">
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
               Maximum allowable replay window is 4 consecutive days.
             </p>
 
             <div class="space-y-3 font-mono text-xs">
               <div>
-                <label class="block text-[10px] text-slate-400 mb-1">From Date & Time</label>
+                <label class="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">From Date & Time</label>
                 <input
                   type="datetime-local"
                   [(ngModel)]="fromDatetime"
-                  class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500"
+                  class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
               <div>
-                <label class="block text-[10px] text-slate-400 mb-1">To Date & Time (≤ 4 Days)</label>
+                <label class="block text-[10px] text-slate-500 dark:text-slate-400 mb-1">To Date & Time (≤ 4 Days)</label>
                 <input
                   type="datetime-local"
                   [(ngModel)]="toDatetime"
-                  class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500"
+                  class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
                 />
               </div>
             </div>
@@ -111,19 +111,19 @@ export interface PlaybackWaypoint {
             <div class="grid grid-cols-3 gap-1.5 pt-1">
               <button
                 (click)="applyPreset(1)"
-                class="py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[10px] font-mono text-center"
+                class="py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-[10px] font-mono text-center"
               >
                 Today
               </button>
               <button
                 (click)="applyPreset(2)"
-                class="py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[10px] font-mono text-center"
+                class="py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-[10px] font-mono text-center"
               >
                 2 Days
               </button>
               <button
                 (click)="applyPreset(4)"
-                class="py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[10px] font-mono text-center"
+                class="py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-[10px] font-mono text-center"
               >
                 4 Days (Max)
               </button>
@@ -141,18 +141,18 @@ export interface PlaybackWaypoint {
 
       <!-- Bottom Floating Playback Controller HUD -->
       <div class="absolute bottom-6 left-3 right-3 z-20 pointer-events-auto space-y-2 max-w-lg mx-auto">
-        <div class="p-4 rounded-3xl bg-slate-900/95 backdrop-blur-2xl border border-white/15 shadow-2xl space-y-3">
+        <div class="p-4 rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200 dark:border-white/15 shadow-2xl space-y-3 transition-colors">
           
           <!-- Top Row: Distance & Date Interval -->
-          <div class="flex items-center justify-between text-[10px] font-mono text-slate-400 border-b border-white/5 pb-2">
+          <div class="flex items-center justify-between text-[10px] font-mono text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-white/5 pb-2">
             <div class="flex items-center gap-1.5">
               <span class="text-xs">🛣️</span>
-              <span class="font-bold text-slate-200">{{ totalKm() }} km</span>
-              <span class="text-slate-500">total</span>
+              <span class="font-bold text-slate-900 dark:text-slate-200">{{ totalKm() }} km</span>
+              <span class="text-slate-400">total</span>
             </div>
             <div
               (click)="showDateModal.set(true)"
-              class="text-indigo-400 hover:text-indigo-300 cursor-pointer flex items-center gap-1"
+              class="text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer flex items-center gap-1"
             >
               <span>{{ displayDateWindow() }}</span>
               <span>✏️</span>
@@ -161,12 +161,12 @@ export interface PlaybackWaypoint {
 
           <!-- Timeline Scrubber & Progress Bar -->
           <div class="space-y-1">
-            <div class="flex justify-between items-center text-[10px] font-mono text-slate-400">
-              <span class="text-emerald-400 font-bold">Start (0%)</span>
-              <span class="text-indigo-400 font-bold">
+            <div class="flex justify-between items-center text-[10px] font-mono text-slate-500 dark:text-slate-400">
+              <span class="text-emerald-600 dark:text-emerald-400 font-bold">Start (0%)</span>
+              <span class="text-indigo-600 dark:text-indigo-400 font-bold">
                 {{ progressPercentage() }}% • {{ currentIndex() + 1 }} / {{ points().length || 1 }}
               </span>
-              <span class="text-rose-400 font-bold">Finish (100%)</span>
+              <span class="text-rose-600 dark:text-rose-400 font-bold">Finish (100%)</span>
             </div>
 
             <input
@@ -182,43 +182,43 @@ export interface PlaybackWaypoint {
 
           <!-- Live Waypoint Telemetry Indicator Card -->
           @if (currentPoint(); as pt) {
-            <div class="grid grid-cols-4 gap-1.5 text-center p-2 bg-slate-950/80 rounded-2xl border border-white/5 font-mono text-xs">
+            <div class="grid grid-cols-4 gap-1.5 text-center p-2 bg-slate-100 dark:bg-slate-950/80 rounded-2xl border border-slate-200 dark:border-white/5 font-mono text-xs">
               <div class="p-1">
                 <span class="text-[9px] text-slate-500 block font-sans">Speed</span>
-                <span class="font-bold text-emerald-400">{{ pt.speedKph }} km/h</span>
+                <span class="font-bold text-emerald-600 dark:text-emerald-400">{{ pt.speedKph }} km/h</span>
               </div>
               <div class="p-1">
                 <span class="text-[9px] text-slate-500 block font-sans">Ignition</span>
-                <span [ngClass]="pt.ignition ? 'text-emerald-400 font-bold' : 'text-slate-400'">
+                <span [ngClass]="pt.ignition ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-400'">
                   {{ pt.ignition ? '⚡ ON' : '⭕ OFF' }}
                 </span>
               </div>
               <div class="p-1 col-span-2 text-right pr-2">
                 <span class="text-[9px] text-slate-500 block font-sans">Timestamp</span>
-                <span class="text-slate-300 text-[10px] block truncate">
+                <span class="text-slate-700 dark:text-slate-300 text-[10px] block truncate">
                   {{ formatWaypointTime(pt.eventTime) }}
                 </span>
               </div>
             </div>
           } @else if (isLoading()) {
-            <div class="text-center py-2 text-xs font-mono text-indigo-400 animate-pulse">
+            <div class="text-center py-2 text-xs font-mono text-indigo-500 animate-pulse">
               Loading trip telemetry points...
             </div>
           } @else {
-            <div class="text-center py-2 text-xs font-mono text-slate-400">
+            <div class="text-center py-2 text-xs font-mono text-slate-500 dark:text-slate-400">
               No journey available for this time range. Select another date.
             </div>
           }
 
           <!-- Playback Actions: Multiplier & Play/Pause -->
-          <div class="flex items-center justify-between gap-2 pt-1">
+          <div class="flex items-center justify-between gap-2 pt-1 font-mono text-xs">
             <!-- Speed Multiplier Buttons -->
-            <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-white/5">
+            <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200 dark:border-white/5">
               @for (spd of [1, 2, 5, 10]; track spd) {
                 <button
                   (click)="setSpeed(spd)"
-                  class="px-2 py-1 rounded-lg text-[10px] font-mono font-bold transition-all"
-                  [ngClass]="playbackSpeed() === spd ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'"
+                  class="px-2 py-1 rounded-lg text-[10px] font-bold transition-all"
+                  [ngClass]="playbackSpeed() === spd ? 'bg-indigo-600 text-white' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
                 >
                   {{ spd }}x
                 </button>
@@ -229,7 +229,7 @@ export interface PlaybackWaypoint {
             <button
               (click)="resetPlayback()"
               [disabled]="points().length === 0"
-              class="w-9 h-9 rounded-xl bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center text-xs border border-white/10 active:scale-95 transition-all"
+              class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center text-xs border border-slate-200 dark:border-white/10 active:scale-95 transition-all"
               title="Reset to Start"
             >
               ⏮
@@ -239,7 +239,7 @@ export interface PlaybackWaypoint {
             <button
               (click)="togglePlay()"
               [disabled]="points().length === 0 || isLoading()"
-              class="flex-1 py-2.5 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white rounded-xl font-mono text-xs font-bold shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 active:scale-98 disabled:opacity-50"
+              class="flex-1 py-2.5 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white rounded-xl font-bold shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 active:scale-98 disabled:opacity-50"
             >
               <span>{{ isPlaying() ? '⏸ Pause Journey' : '▶ Play Journey' }}</span>
             </button>

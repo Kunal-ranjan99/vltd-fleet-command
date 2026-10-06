@@ -8,6 +8,9 @@ export interface MobileDevicePosition {
   serialNumber?: string;
   vehicleRegistration?: string;
   customerName?: string;
+  oemName?: string;
+  modelName?: string;
+  providerName?: string;
   latitude: number;
   longitude: number;
   speedKph: number;
@@ -21,11 +24,35 @@ export interface MobileDevicePosition {
   category?: 'MOVING' | 'IDLE' | 'STOPPED' | 'OFFLINE';
 }
 
+export interface ServiceTicketItem {
+  id: string;
+  ticketNumber: string;
+  customerId?: string;
+  deviceId?: string;
+  title: string;
+  description: string;
+  status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  resolutionNotes?: string;
+  createdAt: string;
+  updatedAt?: string;
+  device?: {
+    imei: string;
+    serialNumber?: string;
+    oem?: { name: string };
+    model?: { modelName: string };
+    customerAssignments?: { vehicle?: { registrationNumber?: string } }[];
+  };
+}
+
 @Injectable({
   providedIn: 'root',
 })
 export class FleetService {
   private api = inject(ApiService);
+
+  readonly helplinePhone = '+91 1800 890 1400';
+  readonly helplineMobile = '+91 91234 56789';
 
   devices = signal<MobileDevicePosition[]>([]);
   isLoading = signal<boolean>(false);
@@ -77,6 +104,9 @@ export class FleetService {
       serialNumber: raw.serialNumber,
       vehicleRegistration: raw.vehicleRegistration || `DEV-${raw.imei?.slice(-4)}`,
       customerName: raw.customerName || 'Fleet Operator',
+      oemName: raw.oemName || 'AIS-140 OEM',
+      modelName: raw.modelName || 'Standard',
+      providerName: raw.providerName || 'M2M SIM',
       latitude: raw.latitude,
       longitude: raw.longitude,
       speedKph: speed,
@@ -108,5 +138,19 @@ export class FleetService {
 
   getReports(query: { deviceId?: string; startDate: string; endDate: string; reportType?: string }): Observable<any> {
     return this.api.get<any>('telemetry/reports', query);
+  }
+
+  // Service Request / Tickets API
+  getTickets(query?: { status?: string; deviceId?: string }): Observable<{ items: ServiceTicketItem[]; meta: any }> {
+    return this.api.get<{ items: ServiceTicketItem[]; meta: any }>('customers/tickets', query);
+  }
+
+  createTicket(payload: {
+    deviceId?: string;
+    title: string;
+    description: string;
+    priority?: string;
+  }): Observable<ServiceTicketItem> {
+    return this.api.post<ServiceTicketItem>('customers/tickets', payload);
   }
 }
