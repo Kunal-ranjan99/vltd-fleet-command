@@ -417,3 +417,13 @@
   }
 }
 
+/* Ensure certificate modal overlay and its content always sit on top of web header and sidebar */
+.certificate-modal-overlay {
+  z-index: 99999 !important;
+}
+
+body.certificate-modal-active app-topbar,
+body.certificate-modal-active header {
+  z-index: 20 !important;
+}
+

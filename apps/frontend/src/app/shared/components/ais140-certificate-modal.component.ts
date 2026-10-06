@@ -10,33 +10,41 @@ import { QrCodeUtil } from '../../core/utils/qr.util';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <dialog class="modal" [ngClass]="{ 'modal-open': isOpen() }">
-      <div class="modal-box max-w-4xl bg-base-100 border border-base-300 text-base-content p-0 shadow-2xl overflow-hidden print:max-w-none print:m-0 print:border-none print:shadow-none">
-        <!-- Modal Action Header (Always Hidden in Print) -->
-        <div class="p-4 bg-base-200/90 border-b border-base-300 flex items-center justify-between print:hidden">
-          <div class="flex items-center gap-2">
-            <span class="text-xl">📜</span>
-            <div>
-              <h3 class="font-bold text-sm text-base-content font-mono">
-                MoRTH AIS-140 Fitment & Calibration Certificate
-              </h3>
-              <p class="text-[11px] text-base-content/60">CMVR Rule 125H Statutory Compliance Document</p>
+    @if (isOpen()) {
+      <div
+        class="certificate-modal-overlay fixed inset-0 z-[99999] flex items-start sm:items-center justify-center p-2 sm:p-4 md:p-6 bg-slate-950/85 backdrop-blur-md overflow-y-auto"
+        (click)="close()"
+      >
+        <div
+          class="relative w-full max-w-4xl my-auto bg-base-100 border border-base-300 text-base-content rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] z-[100000]"
+          (click)="$event.stopPropagation()"
+        >
+          <!-- Modal Sticky Action Header (Always Visible on Top of Screen) -->
+          <div class="sticky top-0 z-50 p-4 bg-base-200/98 backdrop-blur-md border-b border-base-300 flex items-center justify-between shrink-0 shadow-xs print:hidden">
+            <div class="flex items-center gap-2">
+              <span class="text-xl">📜</span>
+              <div>
+                <h3 class="font-bold text-sm text-base-content font-mono">
+                  MoRTH AIS-140 Fitment & Calibration Certificate
+                </h3>
+                <p class="text-[11px] text-base-content/60">CMVR Rule 125H Statutory Compliance Document</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                (click)="printCertificate()"
+                [disabled]="loading() || !cert()"
+                class="btn btn-primary btn-sm text-xs font-bold shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95"
+              >
+                <span>🖨️</span> Print / Save PDF
+              </button>
+              <button type="button" (click)="close()" class="btn btn-ghost btn-sm text-xs cursor-pointer">✕ Close</button>
             </div>
           </div>
-          <div class="flex items-center gap-2">
-            <button
-              (click)="printCertificate()"
-              [disabled]="loading() || !cert()"
-              class="btn btn-primary btn-sm text-xs font-semibold shadow-md flex items-center gap-1.5"
-            >
-              <span>🖨️</span> Print / Save PDF
-            </button>
-            <button (click)="close()" class="btn btn-ghost btn-sm text-xs">✕ Close</button>
-          </div>
-        </div>
 
-        <!-- Printable Certificate Sheet Area -->
-        <div class="p-4 sm:p-6 bg-slate-100/60 dark:bg-slate-900/40 print:p-0 print:bg-white overflow-y-auto max-h-[calc(85vh-70px)]">
+          <!-- Printable Certificate Sheet Area -->
+          <div class="p-4 sm:p-6 bg-slate-100/60 dark:bg-slate-900/40 print:p-0 print:bg-white overflow-y-auto flex-1">
           @if (loading()) {
             <div class="py-20 text-center space-y-3 bg-white rounded-xl border border-slate-200">
               <span class="loading loading-spinner loading-lg text-primary"></span>
@@ -259,8 +267,27 @@ import { QrCodeUtil } from '../../core/utils/qr.util';
             }
           }
         </div>
+
+        <!-- Sticky Bottom Action Footer (Fail-Safe Print Button) -->
+        <div class="sticky bottom-0 z-50 p-3 bg-base-200/98 backdrop-blur-md border-t border-base-300 flex items-center justify-between shrink-0 shadow-xs print:hidden">
+          <div class="text-[11px] text-base-content/70 font-mono hidden sm:block">
+            Official MoRTH CMVR Rule 125H Fitment & Calibration Sheet
+          </div>
+          <div class="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              (click)="printCertificate()"
+              [disabled]="loading() || !cert()"
+              class="btn btn-primary btn-sm text-xs font-bold shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95"
+            >
+              <span>🖨️</span> Print / Save PDF
+            </button>
+            <button type="button" (click)="close()" class="btn btn-outline btn-sm text-xs cursor-pointer">Close</button>
+          </div>
+        </div>
       </div>
-    </dialog>
+    </div>
+  }
   `,
 })
 export class Ais140CertificateModalComponent implements OnDestroy {
