@@ -15,6 +15,27 @@ export class AuthController {
     return this.authService.login(user);
   }
 
+  @Public()
+  @Post('otp/send')
+  async sendOtp(@Body() body: { identifier?: string; phone?: string; mobile?: string; email?: string }) {
+    const identifier = body.identifier || body.mobile || body.phone || body.email || '';
+    return this.authService.sendOtp(identifier);
+  }
+
+  @Public()
+  @Post('otp/verify')
+  async verifyOtp(@Body() body: { identifier?: string; phone?: string; mobile?: string; email?: string; otp: string }) {
+    const identifier = body.identifier || body.mobile || body.phone || body.email || '';
+    return this.authService.verifyOtp(identifier, body.otp);
+  }
+
+  @Public()
+  @Post('otp/reset-password')
+  async resetPassword(@Body() body: { resetToken: string; newPassword?: string; password?: string }) {
+    const newPass = body.newPassword || body.password || '';
+    return this.authService.resetPasswordWithToken(body.resetToken, newPass);
+  }
+
   @UseGuards(JwtAuthGuard)
   @Get('profile')
   getProfile(@Request() req: any) {

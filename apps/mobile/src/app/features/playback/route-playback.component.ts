@@ -11,6 +11,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { FleetService, MobileDevicePosition } from '../../core/services/fleet.service';
 import { ToastService } from '../../core/services/toast.service';
 import * as L from 'leaflet';
@@ -279,6 +280,7 @@ export class MobileRoutePlaybackComponent implements OnInit, AfterViewInit, OnDe
   private startMarker: L.Marker | null = null;
   private endMarker: L.Marker | null = null;
   private playbackTimer: any = null;
+  private fetchSub: Subscription | null = null;
 
   imei = signal<string>('');
   vehicle = signal<MobileDevicePosition | null>(null);
@@ -311,9 +313,6 @@ export class MobileRoutePlaybackComponent implements OnInit, AfterViewInit, OnDe
         if (existing) {
           this.vehicle.set(existing);
         }
-        if (id && this.points().length === 0) {
-          this.fetchLocationData();
-        }
       },
     });
 
@@ -329,6 +328,12 @@ export class MobileRoutePlaybackComponent implements OnInit, AfterViewInit, OnDe
 
   onVehicleSelected(newImei: string) {
     if (!newImei || newImei === this.imei()) return;
+    this.clearMapLayers();
+    this.points.set([]);
+    this.totalKm.set('0.00');
+    this.currentPoint.set(null);
+    this.currentIndex.set(0);
+
     this.imei.set(newImei);
     const existing = this.fleet.devices().find((d) => d.deviceId === newImei || d.imei === newImei);
     if (existing) {
@@ -344,6 +349,10 @@ export class MobileRoutePlaybackComponent implements OnInit, AfterViewInit, OnDe
 
   ngOnDestroy() {
     this.stopPlayback();
+    if (this.fetchSub) {
+      this.fetchSub.unsubscribe();
+      this.fetchSub = null;
+    }
     if (this.map) {
       this.map.remove();
       this.map = null;
@@ -403,6 +412,12 @@ export class MobileRoutePlaybackComponent implements OnInit, AfterViewInit, OnDe
       return;
     }
 
+    this.clearMapLayers();
+    this.points.set([]);
+    this.totalKm.set('0.00');
+    this.currentPoint.set(null);
+    this.currentIndex.set(0);
+
     this.showDateModal.set(false);
     this.fetchLocationData();
   }
@@ -429,12 +444,16 @@ export class MobileRoutePlaybackComponent implements OnInit, AfterViewInit, OnDe
     if (!id) return;
 
     this.stopPlayback();
+    if (this.fetchSub) {
+      this.fetchSub.unsubscribe();
+      this.fetchSub = null;
+    }
     this.isLoading.set(true);
 
     const startTime = new Date(this.fromDatetime).toISOString();
     const endTime = new Date(this.toDatetime).toISOString();
 
-    this.fleet.getDeviceTrackHistory(id, startTime, endTime).subscribe({
+    this.fetchSub = this.fleet.getDeviceTrackHistory(id, startTime, endTime).subscribe({
       next: (res) => {
         this.isLoading.set(false);
         const rawPoints = res?.points || [];
@@ -443,8 +462,9 @@ export class MobileRoutePlaybackComponent implements OnInit, AfterViewInit, OnDe
           this.points.set([]);
           this.totalKm.set('0.00');
           this.currentPoint.set(null);
+          this.currentIndex.set(0);
           this.clearMapLayers();
-          this.toast.info('No recorded GPS points for selected time range.');
+          this.toast.info('No recorded journey for selected time range.');
           return;
         }
 

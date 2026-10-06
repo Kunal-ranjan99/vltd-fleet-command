@@ -13,8 +13,8 @@ export class CustomersController {
   }
 
   @Get('tickets')
-  getTickets(@Query() query: any) {
-    return this.customersService.getTickets(query);
+  getTickets(@Query() query: any, @Request() req: any) {
+    return this.customersService.getTickets({ ...query, user: req.user });
   }
 
   @Post('tickets')
@@ -23,6 +23,7 @@ export class CustomersController {
       ...body,
       organizationId: req.user?.organizationId,
       assignedUserId: body.assignedUserId || req.user?.id,
+      user: req.user,
     });
   }
 

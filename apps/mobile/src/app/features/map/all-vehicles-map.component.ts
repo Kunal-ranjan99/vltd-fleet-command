@@ -75,13 +75,15 @@ import * as L from 'leaflet';
               </div>
               <div>
                 <span class="text-[9px] text-slate-500 block font-sans">Ignition</span>
-                <span [ngClass]="v.ignition ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-400'">
-                  {{ v.ignition ? '⚡ ON' : '⭕ OFF' }}
+                <span [ngClass]="v.ignition === null ? 'text-slate-400' : (v.ignition ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-400')">
+                  {{ v.ignition === null ? 'Unavailable' : (v.ignition ? '⚡ ON' : '⭕ OFF') }}
                 </span>
               </div>
               <div>
                 <span class="text-[9px] text-slate-500 block font-sans">Battery</span>
-                <span class="text-slate-700 dark:text-slate-200 font-semibold">{{ v.batteryVoltage }}V</span>
+                <span class="text-slate-700 dark:text-slate-200 font-semibold">
+                  {{ v.batteryVoltage !== undefined ? (v.batteryVoltage + 'V') : 'Unavailable' }}
+                </span>
               </div>
             </div>
 

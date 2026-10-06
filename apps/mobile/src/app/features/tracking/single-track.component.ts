@@ -77,14 +77,16 @@ import * as L from 'leaflet';
               <div class="text-right space-y-1">
                 <span
                   class="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold border"
-                  [ngClass]="v.ignition
-                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border-emerald-500/30'
-                    : 'bg-rose-500/10 text-rose-600 dark:text-rose-300 border-rose-500/30'"
+                  [ngClass]="v.ignition === null
+                    ? 'bg-slate-500/10 text-slate-400 border-slate-500/30'
+                    : (v.ignition
+                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border-emerald-500/30'
+                      : 'bg-rose-500/10 text-rose-600 dark:text-rose-300 border-rose-500/30')"
                 >
-                  {{ v.ignition ? '⚡ IGNITION ON' : '⭕ ENGINE OFF' }}
+                  {{ v.ignition === null ? 'Unavailable' : (v.ignition ? '⚡ IGNITION ON' : '⭕ ENGINE OFF') }}
                 </span>
                 <div class="text-[9px] font-mono text-slate-400">
-                  {{ formatTime(v.eventTime) }}
+                  {{ v.statusSummary || formatTime(v.eventTime) }}
                 </div>
               </div>
             </div>
@@ -93,15 +95,21 @@ import * as L from 'leaflet';
             <div class="grid grid-cols-3 gap-2 text-center p-2 bg-slate-100 dark:bg-slate-950/80 rounded-2xl border border-slate-200 dark:border-white/5 font-mono text-xs">
               <div>
                 <span class="text-[9px] text-slate-500 block font-sans">Battery</span>
-                <span class="font-bold text-slate-800 dark:text-slate-200">{{ v.batteryVoltage }}V</span>
+                <span class="font-bold text-slate-800 dark:text-slate-200">
+                  {{ v.batteryVoltage !== undefined ? (v.batteryVoltage + 'V') : 'Unavailable' }}
+                </span>
               </div>
               <div>
                 <span class="text-[9px] text-slate-500 block font-sans">Satellites</span>
-                <span class="font-bold text-slate-800 dark:text-slate-200">{{ v.satelliteCount }} Sats</span>
+                <span class="font-bold text-slate-800 dark:text-slate-200">
+                  {{ v.satelliteCount !== undefined ? (v.satelliteCount + ' Sats') : 'Unavailable' }}
+                </span>
               </div>
               <div>
                 <span class="text-[9px] text-slate-500 block font-sans">Heading</span>
-                <span class="font-bold text-slate-800 dark:text-slate-200">{{ v.headingDeg }}°</span>
+                <span class="font-bold text-slate-800 dark:text-slate-200">
+                  {{ v.headingDeg !== undefined ? (v.headingDeg + '°') : 'Unavailable' }}
+                </span>
               </div>
             </div>
 

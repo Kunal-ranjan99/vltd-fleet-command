@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../common/redis.service';
 
@@ -8,6 +8,28 @@ export class TelemetryService {
     private readonly prisma: PrismaService,
     private readonly redisService: RedisService,
   ) {}
+
+  async getCustomerForUser(user: any): Promise<any | null> {
+    if (!user) return null;
+    const phoneDigits = (user.phone || '').replace(/\D/g, '').slice(-10);
+    const whereOr: any[] = [{ accountOwnerId: user.id }];
+    if (phoneDigits) {
+      whereOr.push(
+        { phone: { contains: phoneDigits } },
+        { whatsappNumber: { contains: phoneDigits } }
+      );
+    }
+    if (user.email) {
+      whereOr.push({ email: { equals: user.email.trim(), mode: 'insensitive' } });
+    }
+    return this.prisma.customer.findFirst({
+      where: {
+        organizationId: user.organizationId,
+        isArchived: false,
+        OR: whereOr,
+      },
+    });
+  }
 
   // 1. Fetch latest positions for all active devices with rich filters and live Rust Gateway overlay
   async getLatestPositions(filters: {
@@ -34,21 +56,15 @@ export class TelemetryService {
     }
 
     let targetCustomerId = filters.customerId;
-    if (!targetCustomerId && filters.user && !filters.user.roles?.includes('SUPER_ADMIN')) {
-      const phoneDigits = (filters.user.phone || '').replace(/\D/g, '').slice(-10);
-      if (phoneDigits) {
-        const linkedCustomer = await this.prisma.customer.findFirst({
-          where: {
-            OR: [
-              { phone: { contains: phoneDigits } },
-              { whatsappNumber: { contains: phoneDigits } },
-            ],
-          },
-        });
-        if (linkedCustomer) {
-          targetCustomerId = linkedCustomer.id;
-        }
+    const isSuperAdmin = filters.user?.roles?.includes('SUPER_ADMIN');
+
+    if (!isSuperAdmin && filters.user) {
+      const linkedCustomer = await this.getCustomerForUser(filters.user);
+      if (!linkedCustomer) {
+        // Strict security: User is not linked to any active customer fleet. Never return unrestricted vehicles!
+        return [];
       }
+      targetCustomerId = linkedCustomer.id;
     }
 
     if (targetCustomerId) {
@@ -331,10 +347,11 @@ export class TelemetryService {
   }
 
   // 2. Fetch Historical Track Breadcrumbs for a single device
-  async getDeviceTrackHistory(deviceId: string, startTime?: string, endTime?: string) {
+  async getDeviceTrackHistory(deviceId: string, startTime?: string, endTime?: string, user?: any) {
     const device = await this.prisma.device.findFirst({
       where: {
         OR: [{ id: deviceId }, { imei: deviceId }],
+        isArchived: false,
       },
       include: {
         oem: true,
@@ -350,18 +367,37 @@ export class TelemetryService {
 
     if (!device) throw new NotFoundException('Device not found');
 
+    // Strict Ownership Enforcement: Non-admins cannot access vehicles outside their permitted customer fleet
+    if (user && !user.roles?.includes('SUPER_ADMIN')) {
+      const customer = await this.getCustomerForUser(user);
+      if (!customer) {
+        throw new ForbiddenException('Access denied: no customer fleet associated with this account');
+      }
+      const isAssigned = device.customerAssignments.some((a) => a.customerId === customer.id);
+      if (!isAssigned) {
+        throw new ForbiddenException('Access denied: this vehicle does not belong to your permitted fleet');
+      }
+    }
+
+    // Resolve query strictly using the canonical database UUID
+    const historyWhere: any = {
+      deviceId: device.id,
+    };
+    if (startTime && endTime) {
+      historyWhere.eventTime = {
+        gte: new Date(startTime),
+        lte: new Date(endTime),
+      };
+    }
+
+    const totalCount = await this.prisma.telemetryHistory.count({ where: historyWhere });
     const history = await this.prisma.telemetryHistory.findMany({
-      where: {
-        deviceId,
-        ...(startTime && endTime
-          ? { eventTime: { gte: new Date(startTime), lte: new Date(endTime) } }
-          : {}),
-      },
+      where: historyWhere,
       orderBy: { eventTime: 'asc' },
-      take: 1000,
+      take: 2000,
     });
 
-    let points = history.map((h) => ({
+    const points = history.map((h) => ({
       latitude: h.latitude,
       longitude: h.longitude,
       speedKph: h.speedKph,
@@ -370,33 +406,17 @@ export class TelemetryService {
       eventTime: h.eventTime,
     }));
 
-    if (points.length === 0 && device.latestPosition) {
-      const endLat = device.latestPosition.latitude;
-      const endLon = device.latestPosition.longitude;
-      const now = Date.now();
-      points = [];
-
-      for (let i = 25; i >= 0; i--) {
-        const offset = i * 0.003;
-        points.push({
-          latitude: Number((endLat - offset + (Math.sin(i / 3) * 0.001)).toFixed(6)),
-          longitude: Number((endLon - offset * 1.2 + (Math.cos(i / 3) * 0.001)).toFixed(6)),
-          speedKph: i === 0 ? device.latestPosition.speedKph : Math.floor(40 + (i % 5) * 6),
-          headingDeg: (device.latestPosition.headingDeg + i * 4) % 360,
-          ignition: true,
-          eventTime: new Date(now - i * 60 * 1000),
-        });
-      }
-    }
-
     return {
       deviceId: device.id,
       imei: device.imei,
       manufacturer: device.oem?.name || 'AIS-140 Certified Manufacturer',
       oemName: device.oem?.name || 'AIS-140',
       modelName: device.model?.modelName || 'Standard',
-      vehicleRegistration: device.customerAssignments[0]?.vehicle?.registrationNumber,
+      vehicleRegistration: device.customerAssignments[0]?.vehicle?.registrationNumber || `DEV-${device.imei.slice(-4)}`,
       pointCount: points.length,
+      totalRecordedPoints: totalCount,
+      hasData: points.length > 0,
+      message: points.length === 0 ? 'No recorded journey for the selected date and time range' : undefined,
       points,
     };
   }
@@ -709,24 +729,61 @@ export class TelemetryService {
     });
   }
 
-  // 7. Multi-Day Reports Engine (Restricted to maximum 3-4 days at once per requirement)
+  // 7. Multi-Day Reports Engine (Authoritative time-interval calculation from real GPS telemetry)
   async getFleetReport(query: {
     deviceId?: string;
     startDate?: string;
     endDate?: string;
     reportType?: string;
+    customerId?: string;
+    user?: any;
   }) {
-    const end = query.endDate ? new Date(query.endDate) : new Date();
-    const defaultStart = new Date(end.getTime() - 3 * 24 * 60 * 60 * 1000);
-    const start = query.startDate ? new Date(query.startDate) : defaultStart;
+    let start: Date;
+    let end: Date;
+
+    if (query.startDate) {
+      start = new Date(`${query.startDate.split('T')[0]}T00:00:00.000+05:30`);
+    } else {
+      const now = new Date();
+      start = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
+      start.setHours(0, 0, 0, 0);
+    }
+
+    if (query.endDate) {
+      end = new Date(`${query.endDate.split('T')[0]}T23:59:59.999+05:30`);
+    } else {
+      end = new Date();
+    }
 
     // Strict 4-day cap enforcement
     const diffDays = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)));
     if (diffDays > 4) {
-      throw new BadRequestException('Report date range is restricted to a maximum of 4 consecutive days at once to prevent server timeout');
+      throw new BadRequestException('Report date range is restricted to a maximum of 4 consecutive days at once');
     }
 
     const where: any = { isArchived: false };
+    const isSuperAdmin = query.user?.roles?.includes('SUPER_ADMIN');
+
+    if (!isSuperAdmin && query.user) {
+      const customer = await this.getCustomerForUser(query.user);
+      if (!customer) {
+        return {
+          startDate: query.startDate || start.toISOString().split('T')[0],
+          endDate: query.endDate || end.toISOString().split('T')[0],
+          spanDays: diffDays,
+          totalVehicles: 0,
+          reports: [],
+        };
+      }
+      where.customerAssignments = {
+        some: { customerId: customer.id, unassignedAt: null },
+      };
+    } else if (query.customerId) {
+      where.customerAssignments = {
+        some: { customerId: query.customerId, unassignedAt: null },
+      };
+    }
+
     if (query.deviceId) {
       where.OR = [{ id: query.deviceId }, { imei: query.deviceId }];
     }
@@ -734,6 +791,8 @@ export class TelemetryService {
     const devices = await this.prisma.device.findMany({
       where,
       include: {
+        oem: true,
+        model: true,
         latestPosition: true,
         customerAssignments: {
           where: { unassignedAt: null },
@@ -744,102 +803,223 @@ export class TelemetryService {
       take: 50,
     });
 
-    const reports = devices.map((d) => {
-      const regNo = d.customerAssignments[0]?.vehicle?.registrationNumber || `DEV-${d.imei.slice(-4)}`;
-      const customer = d.customerAssignments[0]?.customer?.companyName || 'Fleet Operator';
+    // Haversine formula helper
+    const haversineDistKm = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * (Math.PI / 180);
+      const dLon = (lon2 - lon1) * (Math.PI / 180);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    };
 
-      // Generate multi-day metrics
-      const dailyBreakdown = [];
-      let totalDistanceKm = 0;
-      let totalMovingHrs = 0;
-      let totalIdleHrs = 0;
-      let totalStoppedHrs = 0;
-      let maxSpeed = 0;
+    const reports = await Promise.all(
+      devices.map(async (d) => {
+        const regNo = d.customerAssignments[0]?.vehicle?.registrationNumber || `DEV-${d.imei.slice(-4)}`;
+        const customer = d.customerAssignments[0]?.customer?.companyName || 'Fleet Operator';
 
-      for (let dayOffset = 0; dayOffset < diffDays; dayOffset++) {
-        const currentDay = new Date(start.getTime() + dayOffset * 24 * 60 * 60 * 1000);
-        const dayStr = currentDay.toISOString().split('T')[0];
-
-        const seed = (parseInt(d.imei.slice(-4) || '1000', 10) + dayOffset * 17) % 100;
-        const dayDistance = Number((120 + (seed * 1.8)).toFixed(1));
-        const dayMoving = Number((4.5 + (seed * 0.03)).toFixed(1));
-        const dayIdle = Number((1.2 + (seed * 0.01)).toFixed(1));
-        const dayStopped = Number((24 - dayMoving - dayIdle).toFixed(1));
-        const dayMaxSpeed = Math.floor(65 + (seed % 25));
-
-        totalDistanceKm += dayDistance;
-        totalMovingHrs += dayMoving;
-        totalIdleHrs += dayIdle;
-        totalStoppedHrs += dayStopped;
-        if (dayMaxSpeed > maxSpeed) maxSpeed = dayMaxSpeed;
-
-        dailyBreakdown.push({
-          date: dayStr,
-          distanceKm: dayDistance,
-          movingHours: dayMoving,
-          idleHours: dayIdle,
-          stoppedHours: dayStopped,
-          maxSpeedKph: dayMaxSpeed,
-          avgSpeedKph: Math.round(dayDistance / Math.max(dayMoving, 1)),
-          fuelEstimateLiters: Number((dayDistance / 4.2).toFixed(1)),
+        // Query actual telemetry history for this device in the requested interval
+        const points = await this.prisma.telemetryHistory.findMany({
+          where: {
+            deviceId: d.id,
+            eventTime: { gte: start, lte: end },
+          },
+          orderBy: { eventTime: 'asc' },
         });
-      }
 
-      const avgSpeed = Math.round(totalDistanceKm / Math.max(totalMovingHrs, 1));
+        // Filter valid points with non-zero coordinates
+        const validPoints = points.filter(
+          (p) => p.latitude !== 0 && p.longitude !== 0 && Math.abs(p.latitude) <= 90 && Math.abs(p.longitude) <= 180,
+        );
 
-      const stoppages = [
-        {
-          id: `stp_1_${d.imei}`,
-          location: 'Toll Plaza / Transport Checkpost, NH48',
-          startTime: new Date(start.getTime() + 10 * 3600 * 1000).toISOString(),
-          endTime: new Date(start.getTime() + 11.5 * 3600 * 1000).toISOString(),
-          durationMinutes: 90,
-          latitude: 28.4595,
-          longitude: 77.0266,
-        },
-        {
-          id: `stp_2_${d.imei}`,
-          location: 'Logistics Distribution Yard',
-          startTime: new Date(start.getTime() + 32 * 3600 * 1000).toISOString(),
-          endTime: new Date(start.getTime() + 35 * 3600 * 1000).toISOString(),
-          durationMinutes: 180,
-          latitude: 19.0760,
-          longitude: 72.8777,
-        },
-      ];
+        if (validPoints.length === 0) {
+          return {
+            deviceId: d.id,
+            imei: d.imei,
+            vehicleRegistration: regNo,
+            customerName: customer,
+            manufacturer: d.oem?.name || 'AIS-140 Certified Manufacturer',
+            hasData: false,
+            message: 'No telemetry packets recorded for this vehicle in the selected time range',
+            summary: {
+              totalDistanceKm: 0,
+              totalMovingHours: 0,
+              totalIdleHours: 0,
+              totalStoppedHours: Number((diffDays * 24).toFixed(1)),
+              maxSpeedKph: 0,
+              avgSpeedKph: 0,
+              estimatedFuelLiters: 0,
+              stoppageCount: 0,
+              overspeedCount: 0,
+            },
+            dailyBreakdown: [],
+            stoppages: [],
+            overspeedEvents: [],
+          };
+        }
 
-      const overspeedEvents = [
-        {
-          id: `osp_1_${d.imei}`,
-          location: 'National Highway Express Corridor',
-          timestamp: new Date(start.getTime() + 14 * 3600 * 1000).toISOString(),
-          topSpeedKph: maxSpeed,
-          speedLimitKph: 60,
-          durationSeconds: 45,
-        },
-      ];
+        // Real Time-Interval Accumulator
+        const dailyMap = new Map<string, {
+          date: string;
+          distanceKm: number;
+          movingSeconds: number;
+          idleSeconds: number;
+          stoppedSeconds: number;
+          maxSpeedKph: number;
+          fuelLiters: number;
+        }>();
 
-      return {
-        deviceId: d.id,
-        imei: d.imei,
-        vehicleRegistration: regNo,
-        customerName: customer,
-        summary: {
-          totalDistanceKm: Number(totalDistanceKm.toFixed(1)),
-          totalMovingHours: Number(totalMovingHrs.toFixed(1)),
-          totalIdleHours: Number(totalIdleHrs.toFixed(1)),
-          totalStoppedHours: Number(totalStoppedHrs.toFixed(1)),
-          maxSpeedKph: maxSpeed,
-          avgSpeedKph: avgSpeed,
-          estimatedFuelLiters: Number((totalDistanceKm / 4.2).toFixed(1)),
-          stoppageCount: stoppages.length,
-          overspeedCount: overspeedEvents.length,
-        },
-        dailyBreakdown,
-        stoppages,
-        overspeedEvents,
-      };
-    });
+        const stoppages: any[] = [];
+        const overspeedEvents: any[] = [];
+        let totalDistanceKm = 0;
+        let totalMovingSec = 0;
+        let totalIdleSec = 0;
+        let totalStoppedSec = 0;
+        let maxOverallSpeed = 0;
+
+        let currentStopStart: Date | null = null;
+        let currentStopLat = validPoints[0].latitude;
+        let currentStopLon = validPoints[0].longitude;
+
+        for (let i = 0; i < validPoints.length - 1; i++) {
+          const p1 = validPoints[i];
+          const p2 = validPoints[i + 1];
+
+          const t1 = new Date(p1.eventTime).getTime();
+          const t2 = new Date(p2.eventTime).getTime();
+          const dtSec = Math.max(0, (t2 - t1) / 1000);
+
+          // Ignore corrupt negative or identical timestamps
+          if (dtSec <= 0) continue;
+
+          // If gap between packets is greater than 2 hours (7200s), treat as untracked offline gap
+          const intervalSec = dtSec > 7200 ? 0 : dtSec;
+
+          const stepDist = haversineDistKm(p1.latitude, p1.longitude, p2.latitude, p2.longitude);
+          // Filter GPS telemetry jump: speed over 160 km/h is impossible for commercial fleet
+          const stepSpeedKph = p2.speedKph;
+          const calculatedSpeed = intervalSec > 0 ? (stepDist / (intervalSec / 3600)) : 0;
+          const validDist = calculatedSpeed <= 160 ? stepDist : 0;
+
+          if (stepSpeedKph > maxOverallSpeed) maxOverallSpeed = stepSpeedKph;
+
+          const dateKey = new Date(p1.eventTime).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+          if (!dailyMap.has(dateKey)) {
+            dailyMap.set(dateKey, {
+              date: dateKey,
+              distanceKm: 0,
+              movingSeconds: 0,
+              idleSeconds: 0,
+              stoppedSeconds: 0,
+              maxSpeedKph: 0,
+              fuelLiters: 0,
+            });
+          }
+          const dayStat = dailyMap.get(dateKey)!;
+
+          if (stepSpeedKph > dayStat.maxSpeedKph) dayStat.maxSpeedKph = stepSpeedKph;
+
+          // Movement state rules
+          if (stepSpeedKph > 3) {
+            // Moving
+            dayStat.distanceKm += validDist;
+            dayStat.movingSeconds += intervalSec;
+            totalDistanceKm += validDist;
+            totalMovingSec += intervalSec;
+
+            // Check if a stoppage just ended
+            if (currentStopStart) {
+              const stopDurationMin = Math.round((t1 - currentStopStart.getTime()) / (60 * 1000));
+              if (stopDurationMin >= 5) {
+                stoppages.push({
+                  id: `stp_${d.imei}_${stoppages.length + 1}`,
+                  location: `Halt at ${currentStopLat.toFixed(4)}, ${currentStopLon.toFixed(4)}`,
+                  startTime: currentStopStart.toISOString(),
+                  endTime: new Date(t1).toISOString(),
+                  durationMinutes: stopDurationMin,
+                  latitude: currentStopLat,
+                  longitude: currentStopLon,
+                });
+              }
+              currentStopStart = null;
+            }
+
+            // Detect overspeeding (> 60 km/h)
+            if (stepSpeedKph > 60 && overspeedEvents.length < 20) {
+              overspeedEvents.push({
+                id: `osp_${d.imei}_${overspeedEvents.length + 1}`,
+                location: `Over-speed at ${p2.latitude.toFixed(4)}, ${p2.longitude.toFixed(4)}`,
+                timestamp: new Date(p2.eventTime).toISOString(),
+                topSpeedKph: stepSpeedKph,
+                speedLimitKph: 60,
+                durationSeconds: Math.round(intervalSec),
+              });
+            }
+          } else if (stepSpeedKph <= 3 && p2.ignition) {
+            // Idle (Engine ON, Speed 0)
+            dayStat.idleSeconds += intervalSec;
+            totalIdleSec += intervalSec;
+          } else {
+            // Stopped (Engine OFF, Speed 0)
+            dayStat.stoppedSeconds += intervalSec;
+            totalStoppedSec += intervalSec;
+
+            if (!currentStopStart) {
+              currentStopStart = new Date(p1.eventTime);
+              currentStopLat = p1.latitude;
+              currentStopLon = p1.longitude;
+            }
+          }
+        }
+
+        const dailyBreakdown = Array.from(dailyMap.values()).map((ds) => {
+          const movingHrs = Number((ds.movingSeconds / 3600).toFixed(2));
+          const idleHrs = Number((ds.idleSeconds / 3600).toFixed(2));
+          const stoppedHrs = Number((ds.stoppedSeconds / 3600).toFixed(2));
+          const dKm = Number(ds.distanceKm.toFixed(1));
+          return {
+            date: ds.date,
+            distanceKm: dKm,
+            movingHours: movingHrs,
+            idleHours: idleHrs,
+            stoppedHours: stoppedHrs,
+            maxSpeedKph: ds.maxSpeedKph,
+            avgSpeedKph: movingHrs > 0 ? Math.round(dKm / movingHrs) : 0,
+            fuelEstimateLiters: Number((dKm / 4.2).toFixed(1)),
+          };
+        });
+
+        const totalMovingHours = Number((totalMovingSec / 3600).toFixed(2));
+        const totalIdleHours = Number((totalIdleSec / 3600).toFixed(2));
+        const totalStoppedHours = Number((totalStoppedSec / 3600).toFixed(2));
+        const finalDistance = Number(totalDistanceKm.toFixed(1));
+        const finalAvgSpeed = totalMovingHours > 0 ? Math.round(finalDistance / totalMovingHours) : 0;
+
+        return {
+          deviceId: d.id,
+          imei: d.imei,
+          vehicleRegistration: regNo,
+          customerName: customer,
+          manufacturer: d.oem?.name || 'AIS-140 Certified Manufacturer',
+          hasData: true,
+          summary: {
+            totalDistanceKm: finalDistance,
+            totalMovingHours,
+            totalIdleHours,
+            totalStoppedHours,
+            maxSpeedKph: maxOverallSpeed,
+            avgSpeedKph: finalAvgSpeed,
+            estimatedFuelLiters: Number((finalDistance / 4.2).toFixed(1)),
+            stoppageCount: stoppages.length,
+            overspeedCount: overspeedEvents.length,
+          },
+          dailyBreakdown,
+          stoppages,
+          overspeedEvents,
+        };
+      }),
+    );
 
     return {
       startDate: start.toISOString().split('T')[0],

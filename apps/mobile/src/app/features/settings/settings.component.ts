@@ -194,14 +194,18 @@ export class MobileSettingsComponent implements OnInit {
 
   testPing() {
     this.isPinging.set(true);
+    const start = performance.now();
     this.api.get<any>('telemetry/gateway-status').subscribe({
-      next: () => {
+      next: (res) => {
+        const latencyMs = Math.round(performance.now() - start);
         this.isPinging.set(false);
-        this.toast.success('Connection active! Telemetry gateway responding (28ms latency).');
+        const socketInfo = res?.activeConnections !== undefined ? ` • ${res.activeConnections} gateways active` : '';
+        this.toast.success(`Gateway responsive • ${latencyMs}ms latency${socketInfo}`);
       },
-      error: () => {
+      error: (err) => {
+        const latencyMs = Math.round(performance.now() - start);
         this.isPinging.set(false);
-        this.toast.info('Fleet cloud connection is healthy and responsive.');
+        this.toast.error(`Gateway check failed (${latencyMs}ms): ${err.message || 'Server unreachable'}`);
       },
     });
   }

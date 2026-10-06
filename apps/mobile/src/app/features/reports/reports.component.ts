@@ -511,14 +511,14 @@ export class MobileReportsComponent implements OnInit, AfterViewInit, OnDestroy 
 
     const start = new Date(this.startDate);
     const end = new Date(this.endDate);
-    const diffDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+    const diffDays = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
 
-    if (diffDays <= 0) {
-      this.toast.error('End date must be on or after Start date');
+    if (diffDays < 0) {
+      this.toast.error('End date cannot be earlier than Start date');
       return;
     }
 
-    if (diffDays > 4) {
+    if (diffDays > 3) {
       this.toast.warning('Max 4 days allowed at once. Adjusted date window.');
       const adjustedEnd = new Date(start.getTime() + 3 * 24 * 60 * 60 * 1000);
       const pad = (n: number) => String(n).padStart(2, '0');
@@ -541,8 +541,11 @@ export class MobileReportsComponent implements OnInit, AfterViewInit, OnDestroy 
     this.loadingMessage.set('Compiling journey records from server...');
     this.activeAction.set('report');
 
-    const startOfDay = new Date(`${this.startDate}T00:00:00Z`).toISOString();
-    const endOfDay = new Date(`${this.endDate}T23:59:59Z`).toISOString();
+    // Interpret selected calendar dates in local fleet timezone
+    const [sY, sM, sD] = this.startDate.split('-').map(Number);
+    const [eY, eM, eD] = this.endDate.split('-').map(Number);
+    const startOfDay = new Date(sY, sM - 1, sD, 0, 0, 0, 0).toISOString();
+    const endOfDay = new Date(eY, eM - 1, eD, 23, 59, 59, 999).toISOString();
 
     this.fleet.getDeviceTrackHistory(imei, startOfDay, endOfDay).subscribe({
       next: async (res) => {
@@ -578,7 +581,27 @@ export class MobileReportsComponent implements OnInit, AfterViewInit, OnDestroy 
     return found?.vehicleRegistration || `DEV-${imei.slice(-4)}`;
   }
 
-  private buildTripSummary(imei: string, regNo: string, points: any[]): ReportSummary {
+  private buildTripSummary(imei: string, regNo: string, rawPoints: any[]): ReportSummary {
+    // Filter out invalid coordinates and ensure points are chronologically sorted
+    const points = (rawPoints || [])
+      .filter((p) => p && typeof p.latitude === 'number' && typeof p.longitude === 'number' && (Math.abs(p.latitude) > 0.001 || Math.abs(p.longitude) > 0.001))
+      .sort((a, b) => new Date(a.eventTime).getTime() - new Date(b.eventTime).getTime());
+
+    if (points.length === 0) {
+      return {
+        imei,
+        vehicle_number: regNo,
+        total_stoppage_duration: '0h 0m',
+        total_idle_duration: '0h 0m',
+        total_running_time: '0h 0m',
+        total_distance_km: 0,
+        top_speed: 0,
+        avg_moving_speed: 0,
+        events: [],
+        polyline_coordinates: [],
+      };
+    }
+
     let totalDistanceKm = 0;
     let totalRunningSec = 0;
     let totalIdleSec = 0;
@@ -590,48 +613,58 @@ export class MobileReportsComponent implements OnInit, AfterViewInit, OnDestroy 
     const events: ReportEvent[] = [];
     const polylineCoords: [number, number][] = [];
 
-    // Sort chronologically
-    points.sort((a, b) => new Date(a.eventTime).getTime() - new Date(b.eventTime).getTime());
-
-    let currentState: 'Moving' | 'Stopped' | 'Idle' = 'Stopped';
-    let stateStartTs = points.length > 0 ? new Date(points[0].eventTime).getTime() : Date.now();
-    let stateLocation = 'Origin Point';
-    let stateCoords = '0.000000, 0.000000';
+    const firstPt = points[0];
+    const initialIgnition = firstPt.ignition !== undefined && firstPt.ignition !== null ? !!firstPt.ignition : null;
+    const initialSpeed = firstPt.speedKph || 0;
+    let currentState: 'Moving' | 'Stopped' | 'Idle' =
+      initialSpeed > 3 ? 'Moving' : (initialIgnition === true ? 'Idle' : 'Stopped');
+    let stateStartTs = new Date(firstPt.eventTime).getTime();
+    let stateLocation = this.getEstimatedLocation(firstPt.latitude, firstPt.longitude);
+    let stateCoords = `${firstPt.latitude.toFixed(6)}, ${firstPt.longitude.toFixed(6)}`;
 
     for (let i = 0; i < points.length; i++) {
       const pt = points[i];
       const speed = pt.speedKph || 0;
-      const ignition = !!pt.ignition;
+      const ignition = pt.ignition !== undefined && pt.ignition !== null ? !!pt.ignition : null;
       const ts = new Date(pt.eventTime).getTime();
 
       polylineCoords.push([pt.latitude, pt.longitude]);
 
       if (speed > topSpeed) topSpeed = speed;
 
-      // Distance calculation
+      // Distance & Time Interval calculation
       if (i > 0) {
         const prev = points[i - 1];
         const prevTs = new Date(prev.eventTime).getTime();
         const deltaSec = Math.max(0, Math.floor((ts - prevTs) / 1000));
 
-        if (speed > 2 && ignition) {
-          const d = this.calculateDistance(prev.latitude, prev.longitude, pt.latitude, pt.longitude);
-          totalDistanceKm += d;
-          totalRunningSec += deltaSec;
-          runningSpeedSum += speed;
-          runningCount++;
-        } else if (ignition && speed <= 2) {
-          totalIdleSec += deltaSec;
-        } else {
-          totalStoppageSec += deltaSec;
+        // Skip exact duplicate timestamps or clamp long reporting gaps to max 30 mins
+        if (deltaSec > 0) {
+          const effectiveDelta = Math.min(deltaSec, 1800);
+
+          if (speed > 3) {
+            const d = this.calculateDistance(prev.latitude, prev.longitude, pt.latitude, pt.longitude);
+            // Plausibility check: filter GPS jump anomalies (>150 km/h implied speed)
+            const impliedSpeedKph = (d / (deltaSec / 3600));
+            if (impliedSpeedKph < 160) {
+              totalDistanceKm += d;
+            }
+            totalRunningSec += effectiveDelta;
+            runningSpeedSum += speed;
+            runningCount++;
+          } else if (ignition === true) {
+            totalIdleSec += effectiveDelta;
+          } else {
+            totalStoppageSec += effectiveDelta;
+          }
         }
       }
 
-      // Determine state classification
+      // Determine state classification (>3 km/h = Moving, <=3 with ignition = Idle, else Stopped)
       let detectedState: 'Moving' | 'Stopped' | 'Idle' = 'Stopped';
-      if (speed > 3 && ignition) {
+      if (speed > 3) {
         detectedState = 'Moving';
-      } else if (ignition) {
+      } else if (ignition === true) {
         detectedState = 'Idle';
       } else {
         detectedState = 'Stopped';

@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { FleetService, ServiceTicketItem } from '../../core/services/fleet.service';
 import { ToastService } from '../../core/services/toast.service';
 
@@ -351,6 +352,7 @@ import { ToastService } from '../../core/services/toast.service';
 export class MobileServiceSupportComponent implements OnInit {
   fleet = inject(FleetService);
   private toast = inject(ToastService);
+  private route = inject(ActivatedRoute);
 
   activeTab = signal<'CREATE' | 'HISTORY'>('CREATE');
   isSubmitting = signal<boolean>(false);
@@ -367,7 +369,39 @@ export class MobileServiceSupportComponent implements OnInit {
 
   ngOnInit() {
     this.loadTicketHistory();
-    this.fleet.ensureDevicesLoaded().subscribe();
+    this.fleet.ensureDevicesLoaded().subscribe({
+      next: (devices) => {
+        const queryDeviceId = this.route.snapshot.queryParamMap.get('deviceId');
+        const queryImei = this.route.snapshot.queryParamMap.get('imei');
+        if (queryDeviceId || queryImei) {
+          const match = (devices || []).find(
+            (d) => d.deviceId === queryDeviceId || d.imei === queryImei || d.deviceId === queryImei || d.imei === queryDeviceId
+          );
+          if (match) {
+            this.newTicket.deviceId = match.deviceId;
+          } else if (queryDeviceId) {
+            this.newTicket.deviceId = queryDeviceId;
+          }
+          this.activeTab.set('CREATE');
+        }
+      },
+    });
+
+    this.route.queryParamMap.subscribe((params) => {
+      const qDev = params.get('deviceId');
+      const qImei = params.get('imei');
+      if (qDev || qImei) {
+        const match = this.fleet.devices().find(
+          (d) => d.deviceId === qDev || d.imei === qImei || d.deviceId === qImei || d.imei === qDev
+        );
+        if (match) {
+          this.newTicket.deviceId = match.deviceId;
+        } else if (qDev) {
+          this.newTicket.deviceId = qDev;
+        }
+        this.activeTab.set('CREATE');
+      }
+    });
   }
 
   loadTicketHistory() {

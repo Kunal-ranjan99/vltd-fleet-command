@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
 
@@ -32,6 +32,28 @@ export class CustomersService {
       ``,
       `You can track your vehicles in real-time, view route playback, speed logs, and manage service requests directly on your mobile device.`,
     ].join('\n');
+  }
+
+  async getCustomerForUser(user: any): Promise<any | null> {
+    if (!user) return null;
+    const phoneDigits = this.normalizePhone(user.phone || '');
+    const whereOr: any[] = [{ accountOwnerId: user.id }];
+    if (phoneDigits) {
+      whereOr.push(
+        { phone: { contains: phoneDigits } },
+        { whatsappNumber: { contains: phoneDigits } }
+      );
+    }
+    if (user.email) {
+      whereOr.push({ email: { equals: user.email.trim(), mode: 'insensitive' } });
+    }
+    return this.prisma.customer.findFirst({
+      where: {
+        organizationId: user.organizationId,
+        isArchived: false,
+        OR: whereOr,
+      },
+    });
   }
 
   async getCustomers(params: { search?: string; type?: string; page?: number; limit?: number }) {
@@ -487,7 +509,7 @@ export class CustomersService {
   }
 
   // Service Tickets
-  async getTickets(params: { status?: string; priority?: string; page?: number; limit?: number; deviceId?: string; customerId?: string }) {
+  async getTickets(params: { status?: string; priority?: string; page?: number; limit?: number; deviceId?: string; customerId?: string; user?: any }) {
     const page = Number(params.page) || 1;
     const limit = Number(params.limit) || 50;
     const skip = (page - 1) * limit;
@@ -495,7 +517,19 @@ export class CustomersService {
     const where: any = {};
     if (params.status) where.status = params.status;
     if (params.priority) where.priority = params.priority;
-    if (params.customerId) where.customerId = params.customerId;
+
+    // Strict customer isolation: non-admins can only see their own tickets
+    const isSuperAdmin = params.user?.roles?.includes('SUPER_ADMIN');
+    if (!isSuperAdmin && params.user) {
+      const customer = await this.getCustomerForUser(params.user);
+      if (!customer) {
+        return { items: [], meta: { total: 0, page, limit, totalPages: 0 } };
+      }
+      where.customerId = customer.id;
+    } else if (params.customerId) {
+      where.customerId = params.customerId;
+    }
+
     if (params.deviceId) {
       where.OR = [
         { deviceId: params.deviceId },
@@ -531,8 +565,21 @@ export class CustomersService {
     return { items, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
   }
 
-  async createTicket(data: { customerId?: string; deviceId?: string; title: string; description: string; priority?: string; assignedUserId?: string; organizationId?: string }) {
+  async createTicket(data: { customerId?: string; deviceId?: string; title: string; description: string; priority?: string; assignedUserId?: string; organizationId?: string; user?: any }) {
     let customerId = data.customerId;
+    const isSuperAdmin = data.user?.roles?.includes('SUPER_ADMIN');
+
+    if (!isSuperAdmin && data.user) {
+      const customer = await this.getCustomerForUser(data.user);
+      if (!customer) {
+        throw new ForbiddenException('Access denied: Customer account required to submit a service ticket');
+      }
+      customerId = customer.id;
+    }
+
+    if (!customerId) {
+      throw new BadRequestException('A valid customer account is required to generate a service ticket');
+    }
 
     // Resolve device if IMEI or deviceId was passed
     let actualDeviceId: string | undefined = undefined;
@@ -546,35 +593,24 @@ export class CustomersService {
           },
         },
       });
-      if (foundDevice) {
-        actualDeviceId = foundDevice.id;
-        if (!customerId && foundDevice.customerAssignments.length > 0) {
-          customerId = foundDevice.customerAssignments[0].customerId;
+      if (!foundDevice) {
+        throw new NotFoundException('Selected vehicle or device was not found');
+      }
+      actualDeviceId = foundDevice.id;
+
+      // Ownership verification: ensure device belongs to the authenticated customer
+      if (!isSuperAdmin) {
+        const belongsToCustomer = foundDevice.customerAssignments.some((a) => a.customerId === customerId);
+        if (!belongsToCustomer) {
+          throw new BadRequestException('Cannot create a service ticket for a vehicle outside your permitted fleet');
         }
       }
     }
 
-    if (!customerId) {
-      const firstCustomer = await this.prisma.customer.findFirst();
-      if (firstCustomer) {
-        customerId = firstCustomer.id;
-      } else {
-        const org = await this.prisma.organization.findFirst();
-        const createdCustomer = await this.prisma.customer.create({
-          data: {
-            organizationId: data.organizationId || org?.id || '',
-            companyName: 'Fleet Mobile User',
-            primaryContactName: 'Fleet Operator',
-            phone: '9876543210',
-            whatsappNumber: '9876543210',
-          },
-        });
-        customerId = createdCustomer.id;
-      }
-    }
-
-    const count = await this.prisma.serviceTicket.count();
-    const ticketNumber = `TCK-2026-${String(count + 1).padStart(4, '0')}`;
+    // Concurrency-safe unique ticket number
+    const randomSuffix = Math.floor(100 + Math.random() * 900);
+    const timeSeq = Date.now().toString().slice(-5);
+    const ticketNumber = `TCK-${new Date().getFullYear()}-${timeSeq}${randomSuffix}`;
 
     return this.prisma.serviceTicket.create({
       data: {

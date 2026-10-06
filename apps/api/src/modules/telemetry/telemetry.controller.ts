@@ -31,8 +31,8 @@ export class TelemetryController {
   }
 
   @Get('reports')
-  getFleetReport(@Query() query: any) {
-    return this.telemetryService.getFleetReport(query);
+  getFleetReport(@Query() query: any, @Request() req: any) {
+    return this.telemetryService.getFleetReport({ ...query, user: req.user });
   }
 
   @Get('track/:deviceId')
@@ -40,8 +40,9 @@ export class TelemetryController {
     @Param('deviceId') deviceId: string,
     @Query('startTime') startTime?: string,
     @Query('endTime') endTime?: string,
+    @Request() req?: any,
   ) {
-    return this.telemetryService.getDeviceTrackHistory(deviceId, startTime, endTime);
+    return this.telemetryService.getDeviceTrackHistory(deviceId, startTime, endTime, req?.user);
   }
 
   // Rust TCP Gateway status and health check

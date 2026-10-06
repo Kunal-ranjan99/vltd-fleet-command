@@ -15,13 +15,16 @@ export interface MobileDevicePosition {
   longitude: number;
   speedKph: number;
   headingDeg: number;
-  ignition: boolean;
+  ignition: boolean | null;
   batteryVoltage?: number;
   satelliteCount?: number;
   connectivityStatus: 'ONLINE' | 'STALE' | 'OFFLINE';
+  movementStatus: 'MOVING' | 'IDLE' | 'STOPPED';
+  category: 'MOVING' | 'IDLE' | 'STOPPED' | 'OFFLINE';
+  statusSummary: string;
+  lastSeenText: string;
   eventTime: string | Date;
   vehicleType?: string;
-  category?: 'MOVING' | 'IDLE' | 'STOPPED' | 'OFFLINE';
 }
 
 export interface ServiceTicketItem {
@@ -90,19 +93,62 @@ export class FleetService {
   }
 
   private decorateDevice(raw: any): MobileDevicePosition {
-    const speed = raw.speedKph || 0;
-    const ignition = !!raw.ignition;
-    const isOnline = raw.connectivityStatus === 'ONLINE';
+    // Preserve valid 0 reading; null/undefined means unavailable
+    const speed = raw.speedKph !== undefined && raw.speedKph !== null ? Number(raw.speedKph) : 0;
+    const ignition = raw.ignition !== undefined && raw.ignition !== null ? !!raw.ignition : null;
 
-    let category: 'MOVING' | 'IDLE' | 'STOPPED' | 'OFFLINE' = 'STOPPED';
-    if (!isOnline) {
-      category = 'OFFLINE';
-    } else if (speed > 5) {
-      category = 'MOVING';
-    } else if (ignition) {
-      category = 'IDLE';
+    // Derive connection freshness from packet timestamp
+    const eventDate = raw.eventTime ? new Date(raw.eventTime) : null;
+    const now = Date.now();
+    let diffMinutes = 999999;
+    if (eventDate && !isNaN(eventDate.getTime())) {
+      diffMinutes = Math.max(0, (now - eventDate.getTime()) / (1000 * 60));
+    }
+
+    let connectivityStatus: 'ONLINE' | 'STALE' | 'OFFLINE' = 'OFFLINE';
+    if (diffMinutes <= 5) {
+      connectivityStatus = 'ONLINE';
+    } else if (diffMinutes <= 30) {
+      connectivityStatus = 'STALE';
     } else {
-      category = 'STOPPED';
+      connectivityStatus = 'OFFLINE';
+    }
+
+    // Determine movement classification (>3 km/h = MOVING)
+    let movementStatus: 'MOVING' | 'IDLE' | 'STOPPED' = 'STOPPED';
+    if (speed > 3) {
+      movementStatus = 'MOVING';
+    } else if (ignition === true) {
+      movementStatus = 'IDLE';
+    } else {
+      movementStatus = 'STOPPED';
+    }
+
+    // Category for filter tabs (offline takes precedence for tab grouping)
+    let category: 'MOVING' | 'IDLE' | 'STOPPED' | 'OFFLINE' = movementStatus;
+    if (connectivityStatus === 'OFFLINE') {
+      category = 'OFFLINE';
+    }
+
+    // Human readable freshness and composite status summary
+    let lastSeenText = 'Never';
+    if (diffMinutes < 1) {
+      lastSeenText = 'just now';
+    } else if (diffMinutes < 60) {
+      lastSeenText = `${Math.round(diffMinutes)}m ago`;
+    } else if (diffMinutes < 1440) {
+      lastSeenText = `${Math.floor(diffMinutes / 60)}h ago`;
+    } else if (diffMinutes < 999990) {
+      lastSeenText = `${Math.floor(diffMinutes / 1440)}d ago`;
+    }
+
+    let statusSummary = '';
+    if (connectivityStatus === 'OFFLINE') {
+      statusSummary = `Offline · last reported ${movementStatus.toLowerCase()} · ${lastSeenText}`;
+    } else if (connectivityStatus === 'STALE') {
+      statusSummary = `Stale · last reported ${movementStatus.toLowerCase()} · ${lastSeenText}`;
+    } else {
+      statusSummary = `Online · ${movementStatus === 'MOVING' ? speed + ' km/h' : movementStatus}`;
     }
 
     return {
@@ -114,26 +160,29 @@ export class FleetService {
       oemName: raw.oemName || 'AIS-140 OEM',
       modelName: raw.modelName || 'Standard',
       providerName: raw.providerName || 'M2M SIM',
-      latitude: raw.latitude,
-      longitude: raw.longitude,
+      latitude: raw.latitude !== undefined && raw.latitude !== null ? Number(raw.latitude) : 0,
+      longitude: raw.longitude !== undefined && raw.longitude !== null ? Number(raw.longitude) : 0,
       speedKph: speed,
-      headingDeg: raw.headingDeg || 0,
-      ignition: ignition,
-      batteryVoltage: raw.batteryVoltage || 12.6,
-      satelliteCount: raw.satelliteCount || 12,
-      connectivityStatus: raw.connectivityStatus || 'ONLINE',
+      headingDeg: raw.headingDeg !== undefined && raw.headingDeg !== null ? Number(raw.headingDeg) : 0,
+      ignition,
+      batteryVoltage: raw.batteryVoltage !== undefined && raw.batteryVoltage !== null ? Number(raw.batteryVoltage) : undefined,
+      satelliteCount: raw.satelliteCount !== undefined && raw.satelliteCount !== null ? Number(raw.satelliteCount) : undefined,
+      connectivityStatus,
+      movementStatus,
+      category,
+      statusSummary,
+      lastSeenText,
       eventTime: raw.eventTime || new Date(),
       vehicleType: raw.vehicleType || 'TRUCK',
-      category,
     };
   }
 
   private computeMetrics(list: MobileDevicePosition[]) {
     this.totalCount.set(list.length);
-    this.movingCount.set(list.filter((d) => d.category === 'MOVING').length);
-    this.idleCount.set(list.filter((d) => d.category === 'IDLE').length);
-    this.stoppedCount.set(list.filter((d) => d.category === 'STOPPED').length);
-    this.offlineCount.set(list.filter((d) => d.category === 'OFFLINE').length);
+    this.movingCount.set(list.filter((d) => d.movementStatus === 'MOVING' && d.connectivityStatus !== 'OFFLINE').length);
+    this.idleCount.set(list.filter((d) => d.movementStatus === 'IDLE' && d.connectivityStatus !== 'OFFLINE').length);
+    this.stoppedCount.set(list.filter((d) => d.movementStatus === 'STOPPED' && d.connectivityStatus !== 'OFFLINE').length);
+    this.offlineCount.set(list.filter((d) => d.connectivityStatus === 'OFFLINE').length);
   }
 
   getDeviceTrackHistory(deviceId: string, startTime?: string, endTime?: string): Observable<any> {

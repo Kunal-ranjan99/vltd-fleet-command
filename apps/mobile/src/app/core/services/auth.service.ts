@@ -68,7 +68,7 @@ export class AuthService {
             id: 'usr_mobile',
             phone: credentials.mobile || credentials.phone,
             email: credentials.email || '',
-            role: 'SUPER_ADMIN',
+            role: 'FLEET_OPERATOR',
           };
           localStorage.setItem('fleetcommand_user', JSON.stringify(profile));
           this.currentUser.set(profile);
@@ -79,9 +79,20 @@ export class AuthService {
     );
   }
 
+  sendOtp(identifier: string): Observable<{ success: boolean; message: string; cooldownSeconds?: number }> {
+    return this.api.post<{ success: boolean; message: string; cooldownSeconds?: number }>('auth/otp/send', { identifier });
+  }
+
+  verifyOtp(identifier: string, otp: string): Observable<{ success: boolean; resetToken: string; message: string }> {
+    return this.api.post<{ success: boolean; resetToken: string; message: string }>('auth/otp/verify', { identifier, otp });
+  }
+
+  resetPasswordWithToken(resetToken: string, newPassword: string): Observable<{ success: boolean; message: string }> {
+    return this.api.post<{ success: boolean; message: string }>('auth/otp/reset-password', { resetToken, newPassword });
+  }
+
   forgotPassword(identifier: string): Observable<any> {
-    // Simulates or dispatches password reset OTP
-    return this.api.post<any>('auth/forgot-password', { identifier });
+    return this.sendOtp(identifier);
   }
 
   markOnboardingSeen() {
@@ -92,6 +103,7 @@ export class AuthService {
   logout() {
     localStorage.removeItem('fleetcommand_jwt');
     localStorage.removeItem('fleetcommand_user');
+    sessionStorage.clear();
     this.currentUser.set(null);
     this.isAuthenticated.set(false);
     this.toast.info('Signed out of FleetCommand');

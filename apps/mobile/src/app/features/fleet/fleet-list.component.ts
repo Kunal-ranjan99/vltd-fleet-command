@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
@@ -212,33 +212,42 @@ import { ToastService } from '../../core/services/toast.service';
               <div class="grid grid-cols-3 gap-2 p-2.5 bg-slate-50 dark:bg-slate-950/80 rounded-2xl border border-slate-200 dark:border-white/5 text-[11px] font-mono">
                 <div>
                   <span class="text-slate-400 dark:text-slate-500 text-[10px] block font-sans">Ignition</span>
-                  <span [ngClass]="v.ignition ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-400'">
-                    {{ v.ignition ? '⚡ ON' : '⭕ OFF' }}
+                  <span [ngClass]="v.ignition === null ? 'text-slate-400' : (v.ignition ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-400')">
+                    {{ v.ignition === null ? 'Unavailable' : (v.ignition ? '⚡ ON' : '⭕ OFF') }}
                   </span>
                 </div>
 
                 <div>
                   <span class="text-slate-400 dark:text-slate-500 text-[10px] block font-sans">Battery</span>
                   <span class="text-slate-700 dark:text-slate-300 font-semibold">
-                    {{ v.batteryVoltage || 12.6 }}V
+                    {{ v.batteryVoltage !== undefined ? (v.batteryVoltage + 'V') : 'Unavailable' }}
                   </span>
                 </div>
 
                 <div>
                   <span class="text-slate-400 dark:text-slate-500 text-[10px] block font-sans">Satellites</span>
                   <span class="text-slate-700 dark:text-slate-300 font-semibold">
-                    {{ v.satelliteCount || 12 }} Sats
+                    {{ v.satelliteCount !== undefined ? (v.satelliteCount + ' Sats') : 'Unavailable' }}
                   </span>
                 </div>
               </div>
 
               <!-- Action Buttons Row -->
               <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-white/5">
-                <span class="text-[10px] font-mono text-slate-400 truncate max-w-[130px] select-all">
+                <span class="text-[10px] font-mono text-slate-400 truncate max-w-[110px] select-all">
                   📍 {{ v.latitude | number:'1.4-4' }}, {{ v.longitude | number:'1.4-4' }}
                 </span>
 
                 <div class="flex items-center gap-1.5">
+                  <!-- Support Ticket Shortcut -->
+                  <button
+                    (click)="openSupport(v)"
+                    class="px-2 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-mono border border-slate-200 dark:border-white/10 flex items-center gap-1 transition-all active:scale-95"
+                    title="Raise Support Request"
+                  >
+                    <span>🛠️</span>
+                  </button>
+
                   <!-- Playback Button -->
                   <button
                     (click)="openPlayback(v)"
@@ -263,13 +272,14 @@ import { ToastService } from '../../core/services/toast.service';
     </div>
   `,
 })
-export class MobileFleetListComponent implements OnInit {
+export class MobileFleetListComponent implements OnInit, OnDestroy {
   fleet = inject(FleetService);
   private router = inject(Router);
   private toast = inject(ToastService);
 
   searchQuery = '';
   selectedCategory = signal<string>('ALL');
+  private pollInterval: any = null;
 
   filteredDevices = computed(() => {
     let list = this.fleet.devices();
@@ -285,7 +295,8 @@ export class MobileFleetListComponent implements OnInit {
           d.vehicleRegistration?.toLowerCase().includes(q) ||
           d.imei.toLowerCase().includes(q) ||
           d.customerName?.toLowerCase().includes(q) ||
-          d.oemName?.toLowerCase().includes(q)
+          d.oemName?.toLowerCase().includes(q) ||
+          d.modelName?.toLowerCase().includes(q)
       );
     }
 
@@ -294,6 +305,25 @@ export class MobileFleetListComponent implements OnInit {
 
   ngOnInit() {
     this.fleet.loadLatestPositions().subscribe();
+    this.startPolling();
+  }
+
+  ngOnDestroy() {
+    this.stopPolling();
+  }
+
+  private startPolling() {
+    this.stopPolling();
+    this.pollInterval = setInterval(() => {
+      this.fleet.loadLatestPositions().subscribe();
+    }, 15000);
+  }
+
+  private stopPolling() {
+    if (this.pollInterval) {
+      clearInterval(this.pollInterval);
+      this.pollInterval = null;
+    }
   }
 
   refresh() {
@@ -313,6 +343,10 @@ export class MobileFleetListComponent implements OnInit {
 
   openPlayback(v: MobileDevicePosition) {
     this.router.navigate(['/device', v.deviceId || v.imei, 'playback']);
+  }
+
+  openSupport(v: MobileDevicePosition) {
+    this.router.navigate(['/tabs/support'], { queryParams: { deviceId: v.deviceId, imei: v.imei } });
   }
 
   formatLastSeen(d: any): string {
