@@ -19,10 +19,6 @@
     "prisma:seed": "npm run prisma:seed --workspace=apps/api",
     "test:contracts": "npm run test --workspace=packages/shared"
   },
-  "workspaces": [
-    "packages/*",
-    "apps/*"
-  ],
   "devDependencies": {
     "typescript": "^5.6.3"
   }
