@@ -43,8 +43,7 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 # 3. Apply clean seed to wipe dummy records and ensure root admin + masters
 echo ">> Synchronizing database (removing dummy data & keeping admin + masters)..."
-sleep 3
-docker compose -f docker-compose.prod.yml exec -T api npx ts-node src/prisma/seed.ts || true
+docker compose -f docker-compose.prod.yml exec -T api node dist/apps/api/src/prisma/seed.js || docker compose -f docker-compose.prod.yml exec -T api npx ts-node src/prisma/seed.ts || true
 
 # 4. Check container status
 echo ""
