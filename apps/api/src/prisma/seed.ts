@@ -135,6 +135,31 @@ async function main() {
     create: { userId: adminUser.id, roleId: superAdminRole.id },
   });
 
+  // User A2: Superuser Administrator alias for backend web login
+  const superuserUser = await prisma.user.upsert({
+    where: { email: 'superuser@fleetcommand.in' },
+    update: {
+      fullName: 'Superuser Administrator',
+      passwordHash: adminPasswordHash,
+      phone: '9800000001',
+      isActive: true,
+    },
+    create: {
+      organizationId: org.id,
+      branchId: mainBranch.id,
+      email: 'superuser@fleetcommand.in',
+      passwordHash: adminPasswordHash,
+      fullName: 'Superuser Administrator',
+      phone: '9800000001',
+      isActive: true,
+    },
+  });
+  await prisma.userRole.upsert({
+    where: { userId_roleId: { userId: superuserUser.id, roleId: superAdminRole.id } },
+    update: {},
+    create: { userId: superuserUser.id, roleId: superAdminRole.id },
+  });
+
   // User B: Fleet Owner for mobile app login (Attached to Customer with 2 devices)
   const ownerUser = await prisma.user.upsert({
     where: { email: 'owner@apexlogistics.in' },

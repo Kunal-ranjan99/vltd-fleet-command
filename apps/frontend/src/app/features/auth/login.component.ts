@@ -96,17 +96,18 @@ import { ThemeService } from '../../core/services/theme.service';
             </div>
 
             <form (ngSubmit)="handleLogin()" class="space-y-4">
-              <!-- Email Input -->
+              <!-- Email / Username / Phone Input -->
               <div>
                 <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Email address
+                  Work Email, Username, or Mobile
                 </label>
                 <input
-                  type="email"
+                  type="text"
                   [(ngModel)]="email"
                   name="email"
                   required
-                  placeholder="name@fleetcommand.in"
+                  autocomplete="username"
+                  placeholder="admin@fleetcommand.in, superuser, or 9800000000"
                   class="input input-sm"
                 />
               </div>
@@ -124,6 +125,7 @@ import { ThemeService } from '../../core/services/theme.service';
                     [(ngModel)]="password"
                     name="password"
                     required
+                    autocomplete="current-password"
                     placeholder="Enter your password"
                     class="input input-sm pr-12"
                   />
@@ -165,20 +167,20 @@ import { ThemeService } from '../../core/services/theme.service';
                 >
                   <span class="text-base">👑</span>
                   <div>
-                    <div class="text-[11px] font-semibold text-slate-900 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400">Super Admin</div>
+                    <div class="text-[11px] font-semibold text-slate-900 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400">Super Admin (Email)</div>
                     <div class="text-[9px] text-slate-500 dark:text-slate-400 font-mono">admin&#64;fleetcommand.in</div>
                   </div>
                 </button>
 
                 <button
                   type="button"
-                  (click)="fillCredentials('accounts@fleetcommand.in', 'Admin@12345')"
+                  (click)="fillCredentials('superuser', 'Admin@12345')"
                   class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 hover:border-indigo-400 dark:hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/30 text-left transition-colors cursor-pointer group"
                 >
-                  <span class="text-base">💳</span>
+                  <span class="text-base">⚡</span>
                   <div>
-                    <div class="text-[11px] font-semibold text-slate-900 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400">Finance Officer</div>
-                    <div class="text-[9px] text-slate-500 dark:text-slate-400 font-mono">accounts&#64;fleetcommand.in</div>
+                    <div class="text-[11px] font-semibold text-slate-900 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400">Superuser (Username)</div>
+                    <div class="text-[9px] text-slate-500 dark:text-slate-400 font-mono">username: superuser</div>
                   </div>
                 </button>
               </div>

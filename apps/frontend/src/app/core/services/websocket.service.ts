@@ -30,9 +30,9 @@ export class WebSocketService {
     if (this.socket && this.socket.connected) return;
 
     const token = this.auth.token();
-    const wsUrl = typeof window !== 'undefined' && window.location.port === '4200'
-      ? 'http://localhost:3000/telemetry'
-      : `${window.location.origin}/telemetry`;
+    const wsUrl = typeof window !== 'undefined' && window.location.port && window.location.port !== '3000' && window.location.port !== '80' && window.location.port !== '443'
+      ? `${window.location.protocol}//${window.location.hostname}:3000/telemetry`
+      : `${typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'}/telemetry`;
 
     this.socket = io(wsUrl, {
       auth: { token },

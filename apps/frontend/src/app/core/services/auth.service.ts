@@ -47,29 +47,58 @@ export class AuthService {
     return stored ? JSON.parse(stored) : null;
   }
 
-  async login(email: string, pass: string): Promise<{ success: boolean; error?: string }> {
+  getApiBase(): string {
+    if (typeof window === 'undefined') return 'http://localhost:3000/api';
+    const { hostname, port, protocol } = window.location;
+    if (port && port !== '3000' && port !== '80' && port !== '443') {
+      return `${protocol}//${hostname}:3000/api`;
+    }
+    return '/api';
+  }
+
+  async login(identifier: string, pass: string): Promise<{ success: boolean; error?: string }> {
     try {
-      const loginUrl = typeof window !== 'undefined' && window.location.port === '4200'
-        ? 'http://localhost:3000/api/auth/login'
-        : '/api/auth/login';
-
-      const res = await fetch(loginUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), password: pass }),
-      });
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        return {
-          success: false,
-          error: errData.message || 'Invalid credentials or inactive account',
-        };
+      const primaryBase = this.getApiBase();
+      const loginUrls = [`${primaryBase}/auth/login`];
+      if (primaryBase !== '/api') {
+        loginUrls.push('/api/auth/login');
       }
 
-      const data = await res.json();
-      this.setSession(data.accessToken, data.user);
-      return { success: true };
+      let lastError = 'Invalid credentials or inactive account';
+      for (const loginUrl of loginUrls) {
+        try {
+          const res = await fetch(loginUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              identifier: (identifier || '').trim(),
+              email: (identifier || '').trim(),
+              mobile: (identifier || '').trim(),
+              password: pass,
+              client: 'web',
+            }),
+          });
+
+          if (res.ok) {
+            const data = await res.json();
+            this.setSession(data.accessToken, data.user);
+            return { success: true };
+          }
+
+          const errData = await res.json().catch(() => ({}));
+          lastError = errData.message || lastError;
+          if (res.status === 401 || res.status === 403) {
+            return { success: false, error: lastError };
+          }
+        } catch {
+          continue;
+        }
+      }
+
+      return {
+        success: false,
+        error: lastError,
+      };
     } catch {
       return {
         success: false,

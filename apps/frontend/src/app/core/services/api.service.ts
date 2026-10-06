@@ -9,9 +9,9 @@ import { LoadingService } from './loading.service';
   providedIn: 'root',
 })
 export class ApiService {
-  private readonly baseUrl = typeof window !== 'undefined' && window.location.port === '4200'
-    ? 'http://localhost:3000/api'
-    : '/api';
+  private get baseUrl(): string {
+    return this.auth.getApiBase();
+  }
 
   constructor(
     private http: HttpClient,
