@@ -137,11 +137,11 @@ import { ToastService } from '../../core/services/toast.service';
           <div class="grid grid-cols-3 gap-2">
             <button
               type="button"
-              (click)="fillCredentials('9811122233', 'Driver@12345')"
+              (click)="fillCredentials('9822233344', 'Demo@12345')"
               class="px-2 py-2 rounded-xl bg-slate-900 border border-white/10 hover:border-indigo-500/50 text-[10px] font-mono text-slate-300 hover:text-white transition-all flex flex-col items-center gap-0.5"
             >
-              <span class="font-bold text-emerald-400">🚚 Driver</span>
-              <span class="text-[9px] text-slate-400">9811122233</span>
+              <span class="font-bold text-amber-400">🚛 Fleet Owner</span>
+              <span class="text-[9px] text-slate-400">9822233344</span>
             </button>
 
             <button
@@ -155,11 +155,11 @@ import { ToastService } from '../../core/services/toast.service';
 
             <button
               type="button"
-              (click)="fillCredentials('9822233344', 'Demo@12345')"
+              (click)="fillCredentials('9811122233', 'Driver@12345')"
               class="px-2 py-2 rounded-xl bg-slate-900 border border-white/10 hover:border-indigo-500/50 text-[10px] font-mono text-slate-300 hover:text-white transition-all flex flex-col items-center gap-0.5"
             >
-              <span class="font-bold text-amber-400">🚛 Demo Owner</span>
-              <span class="text-[9px] text-slate-400">9822233344</span>
+              <span class="font-bold text-emerald-400">🚚 Driver</span>
+              <span class="text-[9px] text-slate-400">9811122233</span>
             </button>
           </div>
         </div>
@@ -180,8 +180,8 @@ export class MobileLoginComponent {
   private toast = inject(ToastService);
   private router = inject(Router);
 
-  mobile = '9811122233';
-  password = 'Driver@12345';
+  mobile = '9822233344';
+  password = 'Demo@12345';
   rememberMe = true;
   showPassword = signal<boolean>(false);
   isLoading = signal<boolean>(false);

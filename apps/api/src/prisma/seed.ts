@@ -19,9 +19,11 @@ function generateLuhnImei(prefix14: string): string {
 }
 
 async function main() {
-  console.log('--- FleetCommand Database Bootstrapper & Master Seeding ---');
+  console.log('==========================================================');
+  console.log('   FleetCommand Master Seeding & Baseline Initialization  ');
+  console.log('==========================================================');
 
-  // 0. Clean up previous dummy/transient records to prevent unique constraint conflicts
+  // 0. Clean up previous records to ensure a fresh, consistent state
   console.log('>> Resetting operational telemetry, subscriptions, and device tables...');
   try {
     await prisma.rechargeOrder.deleteMany({});
@@ -65,9 +67,9 @@ async function main() {
       staleThresholdSeconds: 600,
     },
   });
-  console.log(`Verified Organization: ${org.name}`);
+  console.log(`✓ Organization: ${org.name}`);
 
-  // 2. Central Operational Hub / Branch
+  // 2. Central Operations Hub / Branch
   const mainBranch = await prisma.branch.upsert({
     where: { organizationId_code: { organizationId: org.id, code: 'HQ-MAIN' } },
     update: {},
@@ -79,41 +81,40 @@ async function main() {
       phone: '+91 80 4567 8900',
     },
   });
-  console.log(`Verified Main Branch: ${mainBranch.name}`);
 
-  // 3. System Roles & Access Control
+  // 3. System Roles
   const superAdminRole = await prisma.role.upsert({
     where: { organizationId_name: { organizationId: org.id, name: 'SUPER_ADMIN' } },
     update: {},
     create: {
       organizationId: org.id,
       name: 'SUPER_ADMIN',
-      description: 'Full unconstrained platform control and tenant management',
+      description: 'Full platform administrative control',
       isSystemRole: true,
     },
   });
 
-  const adminRole = await prisma.role.upsert({
-    where: { organizationId_name: { organizationId: org.id, name: 'ADMINISTRATOR' } },
+  const fleetOperatorRole = await prisma.role.upsert({
+    where: { organizationId_name: { organizationId: org.id, name: 'FLEET_OPERATOR' } },
     update: {},
     create: {
       organizationId: org.id,
-      name: 'ADMINISTRATOR',
-      description: 'Operations administrator with whitelist approval and user management',
+      name: 'FLEET_OPERATOR',
+      description: 'Fleet owner and commercial vehicle operator',
       isSystemRole: true,
     },
   });
 
-  // 4. User Accounts for Web & Mobile App Testing
+  // 4. User Accounts: Super Admin (Backend), Fleet Owner (Mobile App), and Driver
   const adminPasswordHash = await bcrypt.hash('Admin@12345', 10);
-  const driverPasswordHash = await bcrypt.hash('Driver@12345', 10);
   const demoPasswordHash = await bcrypt.hash('Demo@12345', 10);
+  const driverPasswordHash = await bcrypt.hash('Driver@12345', 10);
 
-  // User 1: Primary Super Admin
+  // User A: Super Admin for backend management
   const adminUser = await prisma.user.upsert({
     where: { email: 'admin@fleetcommand.in' },
     update: {
-      fullName: 'System Administrator',
+      fullName: 'System Super Administrator',
       passwordHash: adminPasswordHash,
       phone: '9800000000',
       isActive: true,
@@ -123,7 +124,7 @@ async function main() {
       branchId: mainBranch.id,
       email: 'admin@fleetcommand.in',
       passwordHash: adminPasswordHash,
-      fullName: 'System Administrator',
+      fullName: 'System Super Administrator',
       phone: '9800000000',
       isActive: true,
     },
@@ -134,11 +135,36 @@ async function main() {
     create: { userId: adminUser.id, roleId: superAdminRole.id },
   });
 
-  // User 2: Dedicated Mobile Driver / Fleet Operator
+  // User B: Fleet Owner for mobile app login (Attached to Customer with 2 devices)
+  const ownerUser = await prisma.user.upsert({
+    where: { email: 'owner@apexlogistics.in' },
+    update: {
+      fullName: 'Rajesh Sharma (Fleet Owner)',
+      passwordHash: demoPasswordHash,
+      phone: '9822233344',
+      isActive: true,
+    },
+    create: {
+      organizationId: org.id,
+      branchId: mainBranch.id,
+      email: 'owner@apexlogistics.in',
+      passwordHash: demoPasswordHash,
+      fullName: 'Rajesh Sharma (Fleet Owner)',
+      phone: '9822233344',
+      isActive: true,
+    },
+  });
+  await prisma.userRole.upsert({
+    where: { userId_roleId: { userId: ownerUser.id, roleId: fleetOperatorRole.id } },
+    update: {},
+    create: { userId: ownerUser.id, roleId: fleetOperatorRole.id },
+  });
+
+  // User C: Driver account for mobile app testing
   const driverUser = await prisma.user.upsert({
     where: { email: 'driver@fleetcommand.in' },
     update: {
-      fullName: 'Fleet Operations Driver',
+      fullName: 'Commercial Fleet Driver',
       passwordHash: driverPasswordHash,
       phone: '9811122233',
       isActive: true,
@@ -148,63 +174,110 @@ async function main() {
       branchId: mainBranch.id,
       email: 'driver@fleetcommand.in',
       passwordHash: driverPasswordHash,
-      fullName: 'Fleet Operations Driver',
+      fullName: 'Commercial Fleet Driver',
       phone: '9811122233',
       isActive: true,
     },
   });
   await prisma.userRole.upsert({
-    where: { userId_roleId: { userId: driverUser.id, roleId: superAdminRole.id } },
+    where: { userId_roleId: { userId: driverUser.id, roleId: fleetOperatorRole.id } },
     update: {},
-    create: { userId: driverUser.id, roleId: superAdminRole.id },
+    create: { userId: driverUser.id, roleId: fleetOperatorRole.id },
   });
 
-  // User 3: Demo Account
-  const demoUser = await prisma.user.upsert({
-    where: { email: 'demo@fleetcommand.in' },
-    update: {
-      fullName: 'Demo Fleet Manager',
-      passwordHash: demoPasswordHash,
-      phone: '9822233344',
-      isActive: true,
-    },
-    create: {
-      organizationId: org.id,
-      branchId: mainBranch.id,
-      email: 'demo@fleetcommand.in',
-      passwordHash: demoPasswordHash,
-      fullName: 'Demo Fleet Manager',
-      phone: '9822233344',
-      isActive: true,
-    },
-  });
-  await prisma.userRole.upsert({
-    where: { userId_roleId: { userId: demoUser.id, roleId: superAdminRole.id } },
-    update: {},
-    create: { userId: demoUser.id, roleId: superAdminRole.id },
-  });
-  console.log(`Verified Users: admin@fleetcommand.in, driver@fleetcommand.in, demo@fleetcommand.in`);
+  console.log(`✓ Super Admin: Mobile: 9800000000 | Email: admin@fleetcommand.in | Password: Admin@12345`);
+  console.log(`✓ Fleet Owner: Mobile: 9822233344 | Email: owner@apexlogistics.in | Password: Demo@12345`);
+  console.log(`✓ Driver User: Mobile: 9811122233 | Email: driver@fleetcommand.in | Password: Driver@12345`);
 
-  // 5. OEMs & Device Models (AIS-140 Certified Masters)
+  // 5. Basic Master Data: States (Bihar, Uttar Pradesh, Rajasthan)
+  const stateBihar = await prisma.state.upsert({
+    where: { code: 'BR' },
+    update: { name: 'Bihar' },
+    create: { name: 'Bihar', code: 'BR' },
+  });
+
+  const stateUP = await prisma.state.upsert({
+    where: { code: 'UP' },
+    update: { name: 'Uttar Pradesh' },
+    create: { name: 'Uttar Pradesh', code: 'UP' },
+  });
+
+  const stateRajasthan = await prisma.state.upsert({
+    where: { code: 'RJ' },
+    update: { name: 'Rajasthan' },
+    create: { name: 'Rajasthan', code: 'RJ' },
+  });
+
+  // Departments: Transport and Mines in all states
+  const deptTransport = await prisma.department.upsert({
+    where: { code: 'TRANSPORT' },
+    update: { name: 'Transport Department (RTO)' },
+    create: { name: 'Transport Department (RTO)', code: 'TRANSPORT' },
+  });
+
+  const deptMines = await prisma.department.upsert({
+    where: { code: 'MINES' },
+    update: { name: 'Department of Mines & Geology' },
+    create: { name: 'Department of Mines & Geology', code: 'MINES' },
+  });
+
+  // Backward-compatible RTO alias
+  const deptRTO = await prisma.department.upsert({
+    where: { code: 'RTO' },
+    update: { name: 'Motor Vehicles Department (RTO)' },
+    create: { name: 'Motor Vehicles Department (RTO)', code: 'RTO' },
+  });
+
+  // State-Department Associations (Transport and Mines in Bihar, UP, and Rajasthan)
+  const assocBiharTransport = await prisma.stateDepartmentAssociation.upsert({
+    where: { stateId_departmentId: { stateId: stateBihar.id, departmentId: deptTransport.id } },
+    update: {},
+    create: { stateId: stateBihar.id, departmentId: deptTransport.id, compliancePortalUrl: 'https://transport.bihar.gov.in/vltd' },
+  });
+
+  const assocBiharMines = await prisma.stateDepartmentAssociation.upsert({
+    where: { stateId_departmentId: { stateId: stateBihar.id, departmentId: deptMines.id } },
+    update: {},
+    create: { stateId: stateBihar.id, departmentId: deptMines.id, compliancePortalUrl: 'https://mines.bihar.gov.in/telematics' },
+  });
+
+  const assocUPTransport = await prisma.stateDepartmentAssociation.upsert({
+    where: { stateId_departmentId: { stateId: stateUP.id, departmentId: deptTransport.id } },
+    update: {},
+    create: { stateId: stateUP.id, departmentId: deptTransport.id, compliancePortalUrl: 'https://uptransport.upsdc.gov.in/vltd' },
+  });
+
+  const assocUPMines = await prisma.stateDepartmentAssociation.upsert({
+    where: { stateId_departmentId: { stateId: stateUP.id, departmentId: deptMines.id } },
+    update: {},
+    create: { stateId: stateUP.id, departmentId: deptMines.id, compliancePortalUrl: 'https://upmines.gov.in/tracking' },
+  });
+
+  const assocRajasthanTransport = await prisma.stateDepartmentAssociation.upsert({
+    where: { stateId_departmentId: { stateId: stateRajasthan.id, departmentId: deptTransport.id } },
+    update: {},
+    create: { stateId: stateRajasthan.id, departmentId: deptTransport.id, compliancePortalUrl: 'https://transport.rajasthan.gov.in/vltd' },
+  });
+
+  const assocRajasthanMines = await prisma.stateDepartmentAssociation.upsert({
+    where: { stateId_departmentId: { stateId: stateRajasthan.id, departmentId: deptMines.id } },
+    update: {},
+    create: { stateId: stateRajasthan.id, departmentId: deptMines.id, compliancePortalUrl: 'https://mines.rajasthan.gov.in/tracking' },
+  });
+
+  console.log(`✓ Master States: Bihar (BR), Uttar Pradesh (UP), Rajasthan (RJ)`);
+  console.log(`✓ Master Departments: Transport & Mines associated across all 3 states`);
+
+  // 6. Basic Master Data: Manufacturers (OEMs) and their models (only basic & needed)
+  // OEM 1: Teltonika Telematics
   const oemTeltonika = await prisma.oem.upsert({
     where: { organizationId_code: { organizationId: org.id, code: 'TELTONIKA' } },
-    update: {},
+    update: { name: 'Teltonika Telematics' },
     create: {
       organizationId: org.id,
       name: 'Teltonika Telematics',
       code: 'TELTONIKA',
       supportContact: 'support@teltonika.lt',
-    },
-  });
-
-  const oemConcox = await prisma.oem.upsert({
-    where: { organizationId_code: { organizationId: org.id, code: 'CONCOX' } },
-    update: {},
-    create: {
-      organizationId: org.id,
-      name: 'Jimi IoT / Concox',
-      code: 'CONCOX',
-      supportContact: 'support@jimilab.com',
     },
   });
 
@@ -214,8 +287,20 @@ async function main() {
     create: {
       oemId: oemTeltonika.id,
       modelName: 'FMC130',
-      protocolType: 'AIS140_TELTONIKA',
-      certificationNumber: 'ARAI/AIS140/2023/1102',
+      protocolType: 'AIS140',
+      certificationNumber: 'ARAI/AIS140/2024/1102',
+    },
+  });
+
+  // OEM 2: Jimi IoT / Concox
+  const oemConcox = await prisma.oem.upsert({
+    where: { organizationId_code: { organizationId: org.id, code: 'CONCOX' } },
+    update: { name: 'Jimi IoT / Concox' },
+    create: {
+      organizationId: org.id,
+      name: 'Jimi IoT / Concox',
+      code: 'CONCOX',
+      supportContact: 'support@jimilab.com',
     },
   });
 
@@ -225,53 +310,57 @@ async function main() {
     create: {
       oemId: oemConcox.id,
       modelName: 'VL02',
-      protocolType: 'AIS140_CONCOX',
-      certificationNumber: 'ICAT/AIS140/2023/4521',
+      protocolType: 'AIS140',
+      certificationNumber: 'ICAT/AIS140/2024/4521',
     },
   });
 
-  // 6. Indian States & Transport Departments (RTO)
-  const stateMH = await prisma.state.upsert({ where: { code: 'MH' }, update: {}, create: { name: 'Maharashtra', code: 'MH' } });
-  const stateKA = await prisma.state.upsert({ where: { code: 'KA' }, update: {}, create: { name: 'Karnataka', code: 'KA' } });
-  const stateDL = await prisma.state.upsert({ where: { code: 'DL' }, update: {}, create: { name: 'Delhi NCR', code: 'DL' } });
-  const deptRTO = await prisma.department.upsert({ where: { code: 'RTO' }, update: {}, create: { name: 'Motor Vehicles Department (RTO)', code: 'RTO' } });
-
-  const assocMH = await prisma.stateDepartmentAssociation.upsert({
-    where: { stateId_departmentId: { stateId: stateMH.id, departmentId: deptRTO.id } },
-    update: {},
-    create: { stateId: stateMH.id, departmentId: deptRTO.id, compliancePortalUrl: 'https://transport.maharashtra.gov.in/vltd' },
+  // OEM 3: Mentation Technologies
+  const oemMentation = await prisma.oem.upsert({
+    where: { organizationId_code: { organizationId: org.id, code: 'MENTATION' } },
+    update: { name: 'Mentation Technologies' },
+    create: {
+      organizationId: org.id,
+      name: 'Mentation Technologies',
+      code: 'MENTATION',
+      supportContact: 'support@mentationtech.com',
+    },
   });
 
-  const assocDL = await prisma.stateDepartmentAssociation.upsert({
-    where: { stateId_departmentId: { stateId: stateDL.id, departmentId: deptRTO.id } },
+  const modelMT140 = await prisma.deviceModel.upsert({
+    where: { oemId_modelName: { oemId: oemMentation.id, modelName: 'MT-AIS140' } },
     update: {},
-    create: { stateId: stateDL.id, departmentId: deptRTO.id, compliancePortalUrl: 'https://transport.delhi.gov.in/vltd' },
+    create: {
+      oemId: oemMentation.id,
+      modelName: 'MT-AIS140',
+      protocolType: 'AIS140',
+      certificationNumber: 'ARAI/AIS140/2024/7810',
+    },
   });
+
+  console.log(`✓ Master Manufacturers & Models:`);
+  console.log(`  - Teltonika Telematics: FMC130 (AIS-140)`);
+  console.log(`  - Jimi IoT / Concox:    VL02 (AIS-140)`);
+  console.log(`  - Mentation Technologies: MT-AIS140 (AIS-140)`);
 
   // 7. Approved Vendor Registrations
-  const vendorTeltonikaMH = await prisma.vendorRegistration.upsert({
-    where: { oemId_vendorId: { oemId: oemTeltonika.id, vendorId: 'VR-MH-2024-TEL' } },
+  const vendorTeltonikaBR = await prisma.vendorRegistration.upsert({
+    where: { oemId_vendorId: { oemId: oemTeltonika.id, vendorId: 'VR-BR-2024-TEL' } },
     update: {},
-    create: { oemId: oemTeltonika.id, vendorId: 'VR-MH-2024-TEL', stateId: stateMH.id, certificateRef: 'CERT-MH-8821' },
+    create: { oemId: oemTeltonika.id, vendorId: 'VR-BR-2024-TEL', stateId: stateBihar.id, certificateRef: 'CERT-BR-8821' },
   });
 
-  const vendorConcoxKA = await prisma.vendorRegistration.upsert({
-    where: { oemId_vendorId: { oemId: oemConcox.id, vendorId: 'VR-KA-2024-JIMI' } },
+  const vendorConcoxUP = await prisma.vendorRegistration.upsert({
+    where: { oemId_vendorId: { oemId: oemConcox.id, vendorId: 'VR-UP-2024-CONCOX' } },
     update: {},
-    create: { oemId: oemConcox.id, vendorId: 'VR-KA-2024-JIMI', stateId: stateKA.id, certificateRef: 'CERT-KA-4412' },
+    create: { oemId: oemConcox.id, vendorId: 'VR-UP-2024-CONCOX', stateId: stateUP.id, certificateRef: 'CERT-UP-4412' },
   });
 
-  // 8. eSIM Providers & Plans
+  // 8. Basic M2M eSIM Provider & 1-Year National Plan
   const providerAirtel = await prisma.esimProvider.upsert({
     where: { organizationId_code: { organizationId: org.id, code: 'AIRTEL_IOT' } },
     update: {},
     create: { organizationId: org.id, name: 'Airtel IoT Solutions', code: 'AIRTEL_IOT', supportEmail: 'iot@airtel.in' },
-  });
-
-  const providerVi = await prisma.esimProvider.upsert({
-    where: { organizationId_code: { organizationId: org.id, code: 'VI_M2M' } },
-    update: {},
-    create: { organizationId: org.id, name: 'Vodafone Idea M2M', code: 'VI_M2M', supportEmail: 'm2m@vodafoneidea.com' },
   });
 
   const planAirtel1Yr = await prisma.rechargePlan.upsert({
@@ -288,52 +377,40 @@ async function main() {
     },
   });
 
-  const planVi1Yr = await prisma.rechargePlan.upsert({
-    where: { providerId_planCode: { providerId: providerVi.id, planCode: 'VI-M2M-1YR' } },
-    update: {},
-    create: {
-      providerId: providerVi.id,
-      planName: 'Vi M2M National Roaming 1-Year',
-      planCode: 'VI-M2M-1YR',
-      validityDays: 365,
-      dataLimitMb: 6000,
-      smsCount: 1200,
-      pricePaise: 115000,
-    },
-  });
-
-  // 9. Sample Customer with 2 Commercial Fleet Vehicles
+  // 9. Customer (Owner) Attached Directly to 2 Whitelisted Devices
   const customer = await prisma.customer.upsert({
     where: { id: 'cust_apex_logistics_01' },
     update: {
-      companyName: 'Apex Logistics India Pvt Ltd',
+      accountOwnerId: ownerUser.id,
+      companyName: 'Apex Fleet Logistics India Pvt Ltd',
       primaryContactName: 'Rajesh Sharma',
-      phone: '+91 98230 12345',
-      whatsappNumber: '+91 98230 12345',
-      email: 'rajesh@apexlogistics.in',
+      phone: '9822233344',
+      whatsappNumber: '9822233344',
+      email: 'owner@apexlogistics.in',
     },
     create: {
       id: 'cust_apex_logistics_01',
       organizationId: org.id,
+      accountOwnerId: ownerUser.id,
       type: 'BUSINESS',
-      companyName: 'Apex Logistics India Pvt Ltd',
+      companyName: 'Apex Fleet Logistics India Pvt Ltd',
       primaryContactName: 'Rajesh Sharma',
-      phone: '+91 98230 12345',
-      whatsappNumber: '+91 98230 12345',
-      email: 'rajesh@apexlogistics.in',
-      billingAddress: 'Survey No. 48, Pune-Bangalore Highway, Pune, Maharashtra 411045',
+      phone: '9822233344',
+      whatsappNumber: '9822233344',
+      email: 'owner@apexlogistics.in',
+      billingAddress: 'Transport Nagar, Patna, Bihar & Jaipur, Rajasthan',
       tags: 'KEY_ACCOUNT,COMMERCIAL_FLEET',
     },
   });
-  console.log(`Created Customer: ${customer.companyName}`);
 
-  // Vehicle 1: Tata Prima Heavy Hauler (MH 12 RN 4582)
+  // 10. 2 Vehicles for the Customer
+  // Vehicle 1: Bihar Registered Commercial Heavy Truck
   const vehicle1 = await prisma.customerVehicle.upsert({
-    where: { customerId_registrationNumber: { customerId: customer.id, registrationNumber: 'MH 12 RN 4582' } },
+    where: { customerId_registrationNumber: { customerId: customer.id, registrationNumber: 'BR 01 GB 4582' } },
     update: {},
     create: {
       customerId: customer.id,
-      registrationNumber: 'MH 12 RN 4582',
+      registrationNumber: 'BR 01 GB 4582',
       chassisNumber: 'MAT628100N5F12345',
       engineNumber: 'ENG89230192',
       vehicleType: 'TRUCK',
@@ -342,27 +419,26 @@ async function main() {
     },
   });
 
-  // Vehicle 2: Ashok Leyland Petroleum Tanker (DL 01 AB 9921)
+  // Vehicle 2: UP Registered Commercial Mining Tipper
   const vehicle2 = await prisma.customerVehicle.upsert({
-    where: { customerId_registrationNumber: { customerId: customer.id, registrationNumber: 'DL 01 AB 9921' } },
+    where: { customerId_registrationNumber: { customerId: customer.id, registrationNumber: 'UP 32 CD 9921' } },
     update: {},
     create: {
       customerId: customer.id,
-      registrationNumber: 'DL 01 AB 9921',
+      registrationNumber: 'UP 32 CD 9921',
       chassisNumber: 'MB1HFD700M9A67890',
       engineNumber: 'ENG48190311',
-      vehicleType: 'TANKER',
+      vehicleType: 'TIPPER',
       makeModel: 'Ashok Leyland 4220',
       year: 2023,
     },
   });
-  console.log(`Created Vehicles: ${vehicle1.registrationNumber}, ${vehicle2.registrationNumber}`);
 
-  // 10. Generate 2 Certified & Whitelisted Devices with Valid Luhn IMEIs
-  const imei1 = generateLuhnImei('86024005123456'); // e.g. 860240051234566
-  const imei2 = generateLuhnImei('86024005765432'); // e.g. 860240057654320
+  // 11. 2 Certified & Whitelisted Devices (Valid 15-Digit Luhn IMEIs)
+  const imei1 = generateLuhnImei('86024005123456'); // 860240051234566
+  const imei2 = generateLuhnImei('86024005765432'); // 860240057654320
 
-  // Device 1 (Assigned to MH 12 RN 4582 - Moving)
+  // Device 1: Teltonika FMC130 (Assigned to Vehicle 1 - Moving)
   const device1 = await prisma.device.upsert({
     where: { imei: imei1 },
     update: {
@@ -373,16 +449,16 @@ async function main() {
       serialNumber: 'SN-TEL-4582',
       oemId: oemTeltonika.id,
       modelId: modelFMC130.id,
-      vendorRegistrationId: vendorTeltonikaMH.id,
+      vendorRegistrationId: vendorTeltonikaBR.id,
       status: 'INSTALLED',
       inventoryLocationId: mainBranch.id,
-      batchNumber: 'BATCH-2024-Q3',
+      batchNumber: 'BATCH-2024-BR',
       supplierName: 'Teltonika Direct India',
-      notes: 'Whitelisted & Installed on Tata Prima 5530.S (MH 12 RN 4582)',
+      notes: 'Whitelisted & Installed on Tata Prima 5530.S (BR 01 GB 4582)',
     },
   });
 
-  // Device 2 (Assigned to DL 01 AB 9921 - Stopped)
+  // Device 2: Concox VL02 (Assigned to Vehicle 2 - Stopped)
   const device2 = await prisma.device.upsert({
     where: { imei: imei2 },
     update: {
@@ -393,17 +469,16 @@ async function main() {
       serialNumber: 'SN-CNX-9921',
       oemId: oemConcox.id,
       modelId: modelVL02.id,
-      vendorRegistrationId: vendorConcoxKA.id,
+      vendorRegistrationId: vendorConcoxUP.id,
       status: 'INSTALLED',
       inventoryLocationId: mainBranch.id,
-      batchNumber: 'BATCH-2024-Q3',
+      batchNumber: 'BATCH-2024-UP',
       supplierName: 'Concox India Distributors',
-      notes: 'Whitelisted & Installed on Ashok Leyland Tanker (DL 01 AB 9921)',
+      notes: 'Whitelisted & Installed on Ashok Leyland Tipper (UP 32 CD 9921)',
     },
   });
-  console.log(`Created Devices: IMEI ${device1.imei} and IMEI ${device2.imei}`);
 
-  // 11. Approved Whitelist Requests & MoRTH Certificates
+  // 12. Approved Whitelist Requests & Official MoRTH Certificates
   await prisma.whitelistRequest.upsert({
     where: { idempotencyKey: `WL_REQ_${device1.id}` },
     update: {},
@@ -413,7 +488,7 @@ async function main() {
       status: 'APPROVED',
       redisSyncStatus: 'SYNCHRONIZED',
       idempotencyKey: `WL_REQ_${device1.id}`,
-      stateDepartmentAssociationId: assocMH.id,
+      stateDepartmentAssociationId: assocBiharTransport.id,
       submittedByUserId: adminUser.id,
       reviewedByUserId: adminUser.id,
       approvalReason: 'MoRTH AIS-140 CMVR Rule 125H Fitment Verification Passed',
@@ -430,15 +505,15 @@ async function main() {
       status: 'APPROVED',
       redisSyncStatus: 'SYNCHRONIZED',
       idempotencyKey: `WL_REQ_${device2.id}`,
-      stateDepartmentAssociationId: assocDL.id,
+      stateDepartmentAssociationId: assocUPMines.id,
       submittedByUserId: adminUser.id,
       reviewedByUserId: adminUser.id,
-      approvalReason: 'MoRTH AIS-140 CMVR Rule 125H Fitment Verification Passed',
+      approvalReason: 'MoRTH AIS-140 CMVR Rule 125H Mining Telematics Passed',
       draftData: JSON.stringify({ certificateNo: 'MORTH/AIS140/2026/009921', tacNo: 'ICAT/TAC/2024/4412' }),
     },
   });
 
-  // 12. eSIM Profiles and Subscriptions
+  // 13. eSIM Profiles and Subscriptions
   const esim1 = await prisma.esimProfile.create({
     data: {
       deviceId: device1.id,
@@ -461,7 +536,7 @@ async function main() {
   const esim2 = await prisma.esimProfile.create({
     data: {
       deviceId: device2.id,
-      providerId: providerVi.id,
+      providerId: providerAirtel.id,
       iccid: '89914500009876543210',
       msisdn: '+91 98110 99210',
       isActive: true,
@@ -470,21 +545,21 @@ async function main() {
   await prisma.subscription.create({
     data: {
       profileId: esim2.id,
-      planId: planVi1Yr.id,
+      planId: planAirtel1Yr.id,
       startDate: new Date(),
       validityExpiry: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
       status: 'ACTIVE',
     },
   });
 
-  // 13. Customer Device Assignments
+  // 14. Customer Device Assignments (Linking Customer to both Devices)
   await prisma.customerDeviceAssignment.create({
     data: {
       customerId: customer.id,
       vehicleId: vehicle1.id,
       deviceId: device1.id,
       installerName: 'Vikram Joshi (Certified Tech)',
-      notes: 'Mounted on dashboard under AIS-140 security seal #MH4582',
+      notes: 'Mounted on dashboard under AIS-140 security seal #BR4582',
     },
   });
 
@@ -494,21 +569,21 @@ async function main() {
       vehicleId: vehicle2.id,
       deviceId: device2.id,
       installerName: 'Sunil Kumar (Certified Tech)',
-      notes: 'Mounted on firewall under AIS-140 security seal #DL9921',
+      notes: 'Mounted on firewall under AIS-140 security seal #UP9921',
     },
   });
 
-  // 14. Real-Time Latest Positions
-  // Vehicle 1: Live Moving on Pune-Mumbai Expressway (18.7512, 73.4112), 54 km/h, Ignition ON
+  // 15. Real-Time Latest Positions
+  // Vehicle 1: Moving near Patna, Bihar (25.5941, 85.1376), 52.5 km/h, Ignition ON
   await prisma.latestDevicePosition.upsert({
     where: { deviceId: device1.id },
     update: {},
     create: {
       deviceId: device1.id,
-      latitude: 18.7512,
-      longitude: 73.4112,
-      speedKph: 54.5,
-      headingDeg: 315.0,
+      latitude: 25.5941,
+      longitude: 85.1376,
+      speedKph: 52.5,
+      headingDeg: 310.0,
       ignition: true,
       batteryVoltage: 12.8,
       satelliteCount: 16,
@@ -517,14 +592,14 @@ async function main() {
     },
   });
 
-  // Vehicle 2: Stopped at Logistics Yard in Gurgaon / Delhi NCR (28.4595, 77.0266), 0 km/h, Ignition OFF
+  // Vehicle 2: Stopped at Mining Yard near Lucknow, UP (26.8467, 80.9462), 0.0 km/h, Ignition OFF
   await prisma.latestDevicePosition.upsert({
     where: { deviceId: device2.id },
     update: {},
     create: {
       deviceId: device2.id,
-      latitude: 28.4595,
-      longitude: 77.0266,
+      latitude: 26.8467,
+      longitude: 80.9462,
       speedKph: 0.0,
       headingDeg: 180.0,
       ignition: false,
@@ -535,15 +610,14 @@ async function main() {
     },
   });
 
-  // 15. Rich Telemetry Historical Waypoints for Immediate Trip Playback Testing
+  // 16. Historical Waypoints for Immediate Route Playback Testing on Vehicle 1
   const historicalPoints = [
-    { lat: 18.5204, lng: 73.8567, spd: 42, ign: true, head: 310 },
-    { lat: 18.5521, lng: 73.8112, spd: 55, ign: true, head: 312 },
-    { lat: 18.5940, lng: 73.7650, spd: 62, ign: true, head: 315 },
-    { lat: 18.6310, lng: 73.7120, spd: 58, ign: true, head: 318 },
-    { lat: 18.6750, lng: 73.6420, spd: 68, ign: true, head: 320 },
-    { lat: 18.7180, lng: 73.5510, spd: 64, ign: true, head: 315 },
-    { lat: 18.7512, lng: 73.4112, spd: 54, ign: true, head: 315 },
+    { lat: 25.4800, lng: 85.3200, spd: 45, ign: true, head: 300 },
+    { lat: 25.5120, lng: 85.2800, spd: 55, ign: true, head: 305 },
+    { lat: 25.5340, lng: 85.2400, spd: 60, ign: true, head: 310 },
+    { lat: 25.5600, lng: 85.1950, spd: 58, ign: true, head: 312 },
+    { lat: 25.5780, lng: 85.1600, spd: 54, ign: true, head: 310 },
+    { lat: 25.5941, lng: 85.1376, spd: 52, ign: true, head: 310 },
   ];
 
   const now = Date.now();
@@ -564,21 +638,32 @@ async function main() {
     });
   }
 
-  console.log('--- Database Bootstrapping Complete ---');
-  console.log('✓ MOBILE APP LOGIN CREDENTIALS (MOBILE NUMBER LOGIN):');
-  console.log('  1. Driver User: Mobile: 9811122233 | Password: Driver@12345');
-  console.log('  2. Super Admin: Mobile: 9800000000 | Password: Admin@12345');
-  console.log('  3. Demo Owner:  Mobile: 9822233344 | Password: Demo@12345');
-  console.log('  (All accounts support 10-digit mobile number or official email)');
-  console.log('----------------------------------------------------------------');
-  console.log('✓ 2 WHITELISTED TEST VEHICLES INSTALLED:');
-  console.log(`  1. Registration: MH 12 RN 4582 (Tata Prima 5530.S)`);
-  console.log(`     IMEI: ${imei1} | Status: MOVING (54.5 km/h, Ignition ON)`);
-  console.log(`     Location: Pune-Mumbai Expressway (18.7512, 73.4112)`);
-  console.log(`  2. Registration: DL 01 AB 9921 (Ashok Leyland 4220)`);
-  console.log(`     IMEI: ${imei2} | Status: STOPPED (0 km/h, Ignition OFF)`);
-  console.log(`     Location: Gurgaon Logistics Yard (28.4595, 77.0266)`);
-  console.log('================================================================');
+  console.log('==========================================================');
+  console.log('✓ SEEDING COMPLETED SUCCESSFULLY');
+  console.log('==========================================================');
+  console.log('1. BACKEND SUPER ADMIN CREDENTIALS:');
+  console.log('   Email:    admin@fleetcommand.in');
+  console.log('   Mobile:   9800000000');
+  console.log('   Password: Admin@12345');
+  console.log('----------------------------------------------------------');
+  console.log('2. MOBILE APP OWNER CREDENTIALS (2 VEHICLES ATTACHED):');
+  console.log('   Mobile:   9822233344 (Mandatory 10-digit login)');
+  console.log('   Password: Demo@12345');
+  console.log('   Company:  Apex Fleet Logistics India Pvt Ltd');
+  console.log('----------------------------------------------------------');
+  console.log('3. ATTACHED WHITELISTED VEHICLES:');
+  console.log(`   Vehicle 1: BR 01 GB 4582 (Tata Prima 5530.S)`);
+  console.log(`              IMEI: ${imei1} | Status: MOVING (52.5 km/h, Ignition ON)`);
+  console.log(`              Location: Patna, Bihar (NH31 Corridor)`);
+  console.log(`   Vehicle 2: UP 32 CD 9921 (Ashok Leyland 4220)`);
+  console.log(`              IMEI: ${imei2} | Status: STOPPED (0.0 km/h, Ignition OFF)`);
+  console.log(`              Location: Lucknow, Uttar Pradesh (Mining Yard)`);
+  console.log('----------------------------------------------------------');
+  console.log('4. BASIC MASTER DATA:');
+  console.log('   States:      Bihar (BR), Uttar Pradesh (UP), Rajasthan (RJ)');
+  console.log('   Departments: Transport & Mines in all 3 states');
+  console.log('   OEMs:        Teltonika (FMC130), Concox (VL02), Mentation (MT-AIS140)');
+  console.log('==========================================================');
 }
 
 main()
