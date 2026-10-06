@@ -1,0 +1,10 @@
+apps/mobile
+node_modules
+.git
+.github
+*.log
+dist
+.angular
+postgres_data
+redis_data
+influxdb_data
