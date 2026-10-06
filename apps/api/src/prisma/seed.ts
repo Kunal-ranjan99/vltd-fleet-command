@@ -45,6 +45,15 @@ async function main() {
     await prisma.serviceTicket.deleteMany({});
     await prisma.whatsAppReminderLog.deleteMany({});
     await prisma.customer.deleteMany({});
+    
+    // Explicitly clean up legacy conflicting demo user
+    await prisma.userRole.deleteMany({
+      where: { user: { email: 'demo@fleetcommand.in' } }
+    }).catch(() => {});
+    await prisma.user.deleteMany({
+      where: { email: 'demo@fleetcommand.in' }
+    }).catch(() => {});
+
     console.log('>> Operational tables cleared successfully.');
   } catch (err: any) {
     console.warn('Cleanup notice (ignoring if tables empty):', err.message);
@@ -210,9 +219,61 @@ async function main() {
     create: { userId: driverUser.id, roleId: fleetOperatorRole.id },
   });
 
+  // User D: Quick Test Operator (9876543210)
+  const testUser1 = await prisma.user.upsert({
+    where: { email: 'testoperator@fleetcommand.in' },
+    update: {
+      fullName: 'Fleet Operations Lead',
+      passwordHash: demoPasswordHash,
+      phone: '9876543210',
+      isActive: true,
+    },
+    create: {
+      organizationId: org.id,
+      branchId: mainBranch.id,
+      email: 'testoperator@fleetcommand.in',
+      passwordHash: demoPasswordHash,
+      fullName: 'Fleet Operations Lead',
+      phone: '9876543210',
+      isActive: true,
+    },
+  });
+  await prisma.userRole.upsert({
+    where: { userId_roleId: { userId: testUser1.id, roleId: fleetOperatorRole.id } },
+    update: {},
+    create: { userId: testUser1.id, roleId: fleetOperatorRole.id },
+  });
+
+  // User E: Backup Test Operator (9999999999)
+  const testUser2 = await prisma.user.upsert({
+    where: { email: 'operator99@fleetcommand.in' },
+    update: {
+      fullName: 'National Dispatch Operator',
+      passwordHash: demoPasswordHash,
+      phone: '9999999999',
+      isActive: true,
+    },
+    create: {
+      organizationId: org.id,
+      branchId: mainBranch.id,
+      email: 'operator99@fleetcommand.in',
+      passwordHash: demoPasswordHash,
+      fullName: 'National Dispatch Operator',
+      phone: '9999999999',
+      isActive: true,
+    },
+  });
+  await prisma.userRole.upsert({
+    where: { userId_roleId: { userId: testUser2.id, roleId: fleetOperatorRole.id } },
+    update: {},
+    create: { userId: testUser2.id, roleId: fleetOperatorRole.id },
+  });
+
   console.log(`✓ Super Admin: Mobile: 9800000000 | Email: admin@fleetcommand.in | Password: Admin@12345`);
   console.log(`✓ Fleet Owner: Mobile: 9822233344 | Email: owner@apexlogistics.in | Password: Demo@12345`);
   console.log(`✓ Driver User: Mobile: 9811122233 | Email: driver@fleetcommand.in | Password: Driver@12345`);
+  console.log(`✓ Test Operator 1: Mobile: 9876543210 | Password: Demo@12345`);
+  console.log(`✓ Test Operator 2: Mobile: 9999999999 | Password: Demo@12345`);
 
   // 5. Basic Master Data: States (Bihar, Uttar Pradesh, Rajasthan)
   const stateBihar = await prisma.state.upsert({

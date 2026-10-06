@@ -13,8 +13,12 @@ export class AuthController {
     const password = body.password || body.pass || '';
     const user = await this.authService.validateUser(identifier, password);
 
-    const isSuperAdmin = user.userRoles?.some((ur: any) => ur.role?.name === 'SUPER_ADMIN');
-    if (body.client === 'mobile' && isSuperAdmin) {
+    const hasOperatorRole = user.userRoles?.some((ur: any) =>
+      ur.role?.name === 'FLEET_OPERATOR' || ur.role?.name === 'DRIVER' || ur.role?.name === 'OPERATIONS_MANAGER'
+    );
+    const isStrictSuperAdminOnly = user.userRoles?.some((ur: any) => ur.role?.name === 'SUPER_ADMIN') && !hasOperatorRole;
+
+    if (body.client === 'mobile' && isStrictSuperAdminOnly) {
       throw new ForbiddenException('Super Admin accounts are restricted to the Web Application. Please log in using a web browser.');
     }
 
