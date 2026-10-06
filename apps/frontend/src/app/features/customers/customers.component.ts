@@ -78,6 +78,9 @@ import { ToastService } from '../../core/services/toast.service';
             <div class="pt-2 border-t border-base-300 flex justify-between items-center text-xs">
               <span class="text-[11px] text-base-content/50">Owner: {{ c.accountOwner?.fullName || 'Admin' }}</span>
               <div class="flex items-center gap-1.5">
+                <button (click)="openCredentialsModal(c)" class="btn btn-xs btn-outline border-emerald-500/50 text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400 font-medium" title="Mobile App Credentials & WhatsApp Invite">
+                  🔑 App Access
+                </button>
                 <button (click)="openEditCustomerModal(c)" class="btn btn-xs btn-outline border-base-300 text-base-content hover:bg-base-200" title="Edit Customer Details">
                   ✏️ Edit
                 </button>
@@ -209,6 +212,172 @@ import { ToastService } from '../../core/services/toast.service';
         </div>
       </dialog>
 
+      <!-- Mobile App Login Credentials & WhatsApp Modal -->
+      <dialog class="modal" [ngClass]="{ 'modal-open': isCredentialsModalOpen() }">
+        <div class="modal-box bg-base-100 border border-base-300 max-w-lg text-base-content shadow-2xl p-6">
+          @if (activeCredentials(); as creds) {
+            <!-- Modal Header -->
+            <div class="flex items-center justify-between pb-3 border-b border-base-300">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-xl font-bold">
+                  📱
+                </div>
+                <div>
+                  <h3 class="font-bold text-sm text-base-content font-mono flex items-center gap-2">
+                    Mobile App Credentials & WhatsApp
+                    @if (creds.isNew) {
+                      <span class="badge badge-xs badge-success">Generated</span>
+                    }
+                  </h3>
+                  <p class="text-[11px] text-base-content/60">
+                    {{ creds.companyName || creds.customerName }}
+                  </p>
+                </div>
+              </div>
+              <button (click)="closeCredentialsModal()" class="btn btn-ghost btn-xs text-base-content/60">✕</button>
+            </div>
+
+            <!-- Content Area -->
+            <div class="space-y-3.5 my-4">
+              <!-- Notice Banner -->
+              <div class="p-3 rounded-xl bg-base-200/60 border border-base-300/80 text-xs flex items-start gap-2.5">
+                <span class="text-base text-primary">ℹ️</span>
+                <div class="text-[11px] text-base-content/80 leading-relaxed">
+                  The customer logs into the mobile app using their <strong>10-digit mobile number</strong> as the username.
+                  Share their login credentials directly on WhatsApp or copy them below.
+                </div>
+              </div>
+
+              <!-- Username Card -->
+              <div class="bg-base-200/40 p-3 rounded-xl border border-base-300 space-y-1.5">
+                <div class="flex items-center justify-between text-xs font-medium text-base-content/70">
+                  <span>Username (Mobile Number)</span>
+                  <span class="badge badge-xs badge-success text-[10px]">Mandatory Mobile ID</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <input
+                    type="text"
+                    [value]="creds.username"
+                    readonly
+                    class="input input-bordered input-sm w-full font-mono font-bold text-sm bg-base-100 text-base-content"
+                  />
+                  <button
+                    (click)="copyToClipboard(creds.username, 'Mobile username')"
+                    class="btn btn-sm btn-outline border-base-300 text-xs"
+                    title="Copy Username"
+                  >
+                    📋 Copy
+                  </button>
+                </div>
+              </div>
+
+              <!-- Password Card -->
+              <div class="bg-base-200/40 p-3 rounded-xl border border-base-300 space-y-1.5">
+                <div class="flex items-center justify-between text-xs font-medium text-base-content/70">
+                  <span>Password</span>
+                  <div class="flex items-center gap-2">
+                    @if (creds.password) {
+                      <button
+                        (click)="togglePasswordVisibility()"
+                        class="text-[11px] text-primary hover:underline cursor-pointer"
+                      >
+                        {{ passwordVisible() ? '🙈 Hide' : '👁️ Show' }}
+                      </button>
+                      <span class="badge badge-xs badge-warning text-[10px]">Auto-Generated</span>
+                    }
+                  </div>
+                </div>
+
+                @if (creds.password) {
+                  <div class="flex items-center gap-2">
+                    <input
+                      [type]="passwordVisible() ? 'text' : 'password'"
+                      [value]="creds.password"
+                      readonly
+                      class="input input-bordered input-sm w-full font-mono font-bold text-sm bg-base-100 text-emerald-600 dark:text-emerald-400"
+                    />
+                    <button
+                      (click)="copyToClipboard(creds.password, 'Password')"
+                      class="btn btn-sm btn-outline border-base-300 text-xs"
+                      title="Copy Password"
+                    >
+                      📋 Copy
+                    </button>
+                  </div>
+                } @else {
+                  <div class="p-3 bg-base-100 rounded-lg border border-dashed border-base-300 flex items-center justify-between">
+                    <span class="text-xs text-base-content/60 font-mono">Password stored securely (hashed)</span>
+                    <button
+                      [disabled]="isRegenerating()"
+                      (click)="regeneratePassword(creds.customerId)"
+                      class="btn btn-xs btn-primary text-xs"
+                    >
+                      @if (isRegenerating()) {
+                        <span class="loading loading-spinner loading-xs"></span>
+                      }
+                      ⚡ Generate / Reset
+                    </button>
+                  </div>
+                }
+              </div>
+
+              <!-- Login URL / Server -->
+              <div class="text-[11px] text-base-content/60 flex items-center justify-between px-1">
+                <span>Portal: <code class="font-mono text-primary font-bold">http://98.130.113.96/</code></span>
+                <span>WhatsApp: <code class="font-mono">+91 {{ creds.whatsappNumber || creds.phone }}</code></span>
+              </div>
+
+              <!-- Formatted WhatsApp Message Preview -->
+              <div class="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
+                <div class="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                  <span class="flex items-center gap-1.5">💬 WhatsApp Message Preview</span>
+                  <button
+                    (click)="copyToClipboard(getFormattedMessage(creds), 'Complete WhatsApp message')"
+                    class="text-[11px] text-emerald-600 dark:text-emerald-300 hover:underline font-normal cursor-pointer"
+                  >
+                    📋 Copy Text
+                  </button>
+                </div>
+                <div class="p-2.5 bg-base-100 rounded-lg border border-base-300 text-xs font-mono text-base-content/80 whitespace-pre-wrap leading-relaxed max-h-36 overflow-y-auto">
+                  {{ getFormattedMessage(creds) }}
+                </div>
+              </div>
+            </div>
+
+            <!-- Modal Actions -->
+            <div class="modal-action border-t border-base-300 pt-3 flex flex-wrap items-center justify-between gap-2">
+              <button
+                [disabled]="isRegenerating()"
+                (click)="regeneratePassword(creds.customerId)"
+                class="btn btn-outline btn-warning btn-sm text-xs"
+                title="Generate a brand new password and update login"
+              >
+                @if (isRegenerating()) {
+                  <span class="loading loading-spinner loading-xs"></span>
+                }
+                🔄 Regenerate Password
+              </button>
+
+              <div class="flex items-center gap-2">
+                <button (click)="closeCredentialsModal()" class="btn btn-ghost btn-sm text-xs">
+                  Close
+                </button>
+
+                <button
+                  (click)="shareOnWhatsApp(creds)"
+                  class="btn btn-sm bg-[#25D366] hover:bg-[#1EBE5D] text-white text-xs font-bold shadow-md shadow-emerald-600/20 flex items-center gap-1.5"
+                >
+                  <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                    <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
+                  </svg>
+                  Share on WhatsApp
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      </dialog>
+
       <!-- Customer 360 Full Profile Drawer (Z-Index 50 with Backdrop) -->
       @if (isDrawerOpen()) {
         <div class="fixed inset-0 z-50 overflow-hidden">
@@ -232,6 +401,9 @@ import { ToastService } from '../../core/services/toast.service';
                     </p>
                   </div>
                   <div class="flex items-center gap-2">
+                    <button (click)="openCredentialsModal(p)" class="btn btn-outline btn-xs font-mono border-emerald-500/50 text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400">
+                      🔑 App Access & WhatsApp
+                    </button>
                     <button (click)="openEditCustomerModal(p)" class="btn btn-outline btn-xs font-mono">
                       ✏️ Edit Profile
                     </button>
@@ -623,6 +795,24 @@ export class CustomersComponent implements OnInit {
             this.flashUpdated(created.id);
           }
           this.loadCustomers();
+
+          // Auto-display credentials modal with 1-click WhatsApp share
+          if (created?.credentials) {
+            this.activeCredentials.set({
+              customerId: created.id,
+              customerName: created.credentials.customerName || created.credentials.name || created.primaryContactName,
+              companyName: created.companyName,
+              username: created.credentials.username,
+              password: created.credentials.password,
+              phone: created.credentials.phone,
+              whatsappNumber: created.credentials.whatsappNumber,
+              waLink: created.credentials.waLink,
+              message: created.credentials.message,
+              isNew: true,
+            });
+            this.passwordVisible.set(true);
+            this.isCredentialsModalOpen.set(true);
+          }
         },
         error: (err) => {
           this.isSubmitting.set(false);
@@ -630,5 +820,110 @@ export class CustomersComponent implements OnInit {
         },
       });
     }
+  }
+
+  // Credentials Modal State & Actions
+  isCredentialsModalOpen = signal<boolean>(false);
+  activeCredentials = signal<any | null>(null);
+  isRegenerating = signal<boolean>(false);
+  passwordVisible = signal<boolean>(true);
+
+  openCredentialsModal(c: any) {
+    const rawPhone = c.phone || '';
+    const digits = rawPhone.replace(/\D/g, '');
+    const cleanPhone = digits.length >= 10 ? digits.slice(-10) : digits;
+    const wa = (c.whatsappNumber || rawPhone).replace(/\D/g, '');
+    const cleanWa = wa.length === 10 ? `91${wa}` : wa;
+    const customerName = c.primaryContactName || c.companyName || 'Customer';
+
+    this.activeCredentials.set({
+      customerId: c.id,
+      customerName,
+      companyName: c.companyName,
+      username: cleanPhone,
+      password: '',
+      phone: cleanPhone,
+      whatsappNumber: wa,
+      cleanWa,
+      waLink: `https://wa.me/${cleanWa}`,
+      isNew: false,
+    });
+    this.passwordVisible.set(true);
+    this.isCredentialsModalOpen.set(true);
+
+    this.api.get<any>(`customers/${c.id}/credentials-info`).subscribe({
+      next: (info) => {
+        if (this.activeCredentials()?.customerId === c.id) {
+          this.activeCredentials.update((prev) => ({
+            ...prev,
+            ...info,
+            username: info.username || cleanPhone,
+          }));
+        }
+      },
+      error: () => {},
+    });
+  }
+
+  closeCredentialsModal() {
+    this.isCredentialsModalOpen.set(false);
+  }
+
+  togglePasswordVisibility() {
+    this.passwordVisible.update((v) => !v);
+  }
+
+  regeneratePassword(customerId: string) {
+    this.isRegenerating.set(true);
+    this.api.post<any>(`customers/${customerId}/regenerate-credentials`, {}).subscribe({
+      next: (res) => {
+        this.isRegenerating.set(false);
+        this.activeCredentials.set({
+          ...res,
+          isNew: true,
+        });
+        this.passwordVisible.set(true);
+        this.toast.success('New password generated & updated successfully!');
+      },
+      error: (err) => {
+        this.isRegenerating.set(false);
+        this.toast.error(err?.error?.message || 'Failed to regenerate credentials');
+      },
+    });
+  }
+
+  getFormattedMessage(creds: any): string {
+    if (creds.message) return creds.message;
+    const passText = creds.password
+      ? `🔑 *Password:* ${creds.password}`
+      : `🔑 *Password:* (Please click 'Regenerate Password' to set a new password)`;
+    return [
+      `🚛 *Welcome to FleetCommand Mobile App!*`,
+      ``,
+      `Hello *${creds.customerName || creds.companyName}*, your mobile tracking credentials are ready:`,
+      ``,
+      `📱 *Username / Mobile:* ${creds.username}`,
+      passText,
+      `🌐 *Login Portal:* http://98.130.113.96/`,
+      `📲 *Mobile App:* Login with your 10-digit mobile number`,
+      ``,
+      `You can track your vehicles in real-time, view route playback, speed logs, and manage service requests directly on your mobile device.`,
+    ].join('\n');
+  }
+
+  shareOnWhatsApp(creds: any) {
+    const wa = (creds.whatsappNumber || creds.phone || '').replace(/\D/g, '');
+    const cleanWa = wa.length === 10 ? `91${wa}` : wa;
+    const message = this.getFormattedMessage(creds);
+    const url = `https://wa.me/${cleanWa}?text=${encodeURIComponent(message)}`;
+    window.open(url, '_blank');
+  }
+
+  copyToClipboard(text: string, label: string) {
+    if (!text) return;
+    navigator.clipboard.writeText(text).then(
+      () => this.toast.success(`${label} copied to clipboard!`),
+      () => this.toast.error('Could not copy to clipboard')
+    );
   }
 }

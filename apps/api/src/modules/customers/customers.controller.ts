@@ -36,6 +36,21 @@ export class CustomersController {
     return this.customersService.getCustomerById(id);
   }
 
+  @Get(':id/credentials-info')
+  getCredentialsInfo(@Param('id') id: string) {
+    return this.customersService.getCustomerCredentialsInfo(id);
+  }
+
+  @Post(':id/regenerate-credentials')
+  regenerateCredentials(@Param('id') id: string) {
+    return this.customersService.resetCustomerCredentials(id);
+  }
+
+  @Post(':id/reset-password')
+  resetPassword(@Param('id') id: string) {
+    return this.customersService.resetCustomerCredentials(id);
+  }
+
   @Post()
   createCustomer(@Body() body: any, @Request() req: any) {
     return this.customersService.createCustomer({

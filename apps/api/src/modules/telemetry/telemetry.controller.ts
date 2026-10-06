@@ -26,8 +26,8 @@ export class TelemetryController {
   }
 
   @Get('latest')
-  getLatestPositions(@Query() query: any) {
-    return this.telemetryService.getLatestPositions(query);
+  getLatestPositions(@Query() query: any, @Request() req: any) {
+    return this.telemetryService.getLatestPositions({ ...query, user: req.user });
   }
 
   @Get('reports')

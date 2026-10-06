@@ -17,6 +17,7 @@ export class TelemetryService {
     connectivityStatus?: string;
     customerId?: string;
     search?: string;
+    user?: any;
   }) {
     const where: any = {
       isArchived: false,
@@ -32,9 +33,27 @@ export class TelemetryService {
       };
     }
 
-    if (filters.customerId) {
+    let targetCustomerId = filters.customerId;
+    if (!targetCustomerId && filters.user && !filters.user.roles?.includes('SUPER_ADMIN')) {
+      const phoneDigits = (filters.user.phone || '').replace(/\D/g, '').slice(-10);
+      if (phoneDigits) {
+        const linkedCustomer = await this.prisma.customer.findFirst({
+          where: {
+            OR: [
+              { phone: { contains: phoneDigits } },
+              { whatsappNumber: { contains: phoneDigits } },
+            ],
+          },
+        });
+        if (linkedCustomer) {
+          targetCustomerId = linkedCustomer.id;
+        }
+      }
+    }
+
+    if (targetCustomerId) {
       where.customerAssignments = {
-        some: { customerId: filters.customerId, unassignedAt: null },
+        some: { customerId: targetCustomerId, unassignedAt: null },
       };
     }
 

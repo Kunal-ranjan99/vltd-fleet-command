@@ -1,9 +1,38 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import * as bcrypt from 'bcrypt';
 
 @Injectable()
 export class CustomersService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private normalizePhone(phone: string): string {
+    const digits = (phone || '').replace(/\D/g, '');
+    return digits.length >= 10 ? digits.slice(-10) : digits;
+  }
+
+  private generateSecurePassword(): string {
+    const adjectives = ['Fleet', 'Drive', 'Track', 'Speed', 'Fast', 'Auto', 'Move'];
+    const word = adjectives[Math.floor(Math.random() * adjectives.length)];
+    const num = Math.floor(1000 + Math.random() * 9000);
+    return `${word}@${num}`;
+  }
+
+  private formatWhatsAppMessage(customerName: string, username: string, password?: string): string {
+    const passText = password ? `🔑 *Password:* ${password}` : '🔑 *Password:* (Use your existing login password)';
+    return [
+      `🚛 *Welcome to FleetCommand Mobile App!*`,
+      ``,
+      `Hello *${customerName}*, your mobile tracking credentials are ready:`,
+      ``,
+      `📱 *Username / Mobile:* ${username}`,
+      passText,
+      `🌐 *Login Portal:* http://98.130.113.96/`,
+      `📲 *Mobile App:* Login with your 10-digit mobile number`,
+      ``,
+      `You can track your vehicles in real-time, view route playback, speed logs, and manage service requests directly on your mobile device.`,
+    ].join('\n');
+  }
 
   async getCustomers(params: { search?: string; type?: string; page?: number; limit?: number }) {
     const page = Number(params.page) || 1;
@@ -146,22 +175,258 @@ export class CustomersService {
   }
 
   async createCustomer(data: any) {
-    return this.prisma.customer.create({
+    const rawPhone = data.phone || '';
+    const cleanPhone = this.normalizePhone(rawPhone);
+    const plainPassword = this.generateSecurePassword();
+    const hashedPassword = await bcrypt.hash(plainPassword, 10);
+    const orgId = data.organizationId;
+
+    const customer = await this.prisma.customer.create({
       data: {
-        organizationId: data.organizationId,
+        organizationId: orgId,
         type: data.type || 'BUSINESS',
         companyName: data.companyName,
         tradeName: data.tradeName,
         gstin: data.gstin,
         primaryContactName: data.primaryContactName,
-        phone: data.phone,
-        whatsappNumber: data.whatsappNumber || data.phone,
+        phone: rawPhone,
+        whatsappNumber: data.whatsappNumber || rawPhone,
         email: data.email,
         billingAddress: data.billingAddress,
         tags: data.tags,
         accountOwnerId: data.accountOwnerId,
       },
     });
+
+    // Create or update corresponding User login account
+    let userAccount = null;
+    if (cleanPhone) {
+      try {
+        const existingUser = await this.prisma.user.findFirst({
+          where: {
+            OR: [
+              { phone: cleanPhone },
+              { phone: `+91 ${cleanPhone}` },
+              { phone: `+91${cleanPhone}` },
+              ...(data.email ? [{ email: data.email.trim() }] : []),
+            ],
+          },
+        });
+
+        if (existingUser) {
+          userAccount = await this.prisma.user.update({
+            where: { id: existingUser.id },
+            data: {
+              passwordHash: hashedPassword,
+              fullName: data.primaryContactName || data.companyName || existingUser.fullName,
+              phone: cleanPhone,
+              isActive: true,
+            },
+          });
+        } else {
+          let userEmail = data.email?.trim();
+          if (!userEmail) {
+            userEmail = `customer.${cleanPhone}@fleetcommand.local`;
+          } else {
+            const emailExists = await this.prisma.user.findUnique({ where: { email: userEmail } });
+            if (emailExists) {
+              userEmail = `customer.${cleanPhone}@fleetcommand.local`;
+            }
+          }
+
+          userAccount = await this.prisma.user.create({
+            data: {
+              organizationId: orgId,
+              fullName: data.primaryContactName || data.companyName || 'Fleet Customer',
+              phone: cleanPhone,
+              email: userEmail,
+              passwordHash: hashedPassword,
+              isActive: true,
+            },
+          });
+
+          // Ensure default role is attached if available
+          const adminRole = await this.prisma.role.findFirst({
+            where: { organizationId: orgId, name: 'ADMINISTRATOR' },
+          });
+          if (adminRole) {
+            await this.prisma.userRole.create({
+              data: {
+                userId: userAccount.id,
+                roleId: adminRole.id,
+              },
+            }).catch(() => {});
+          }
+        }
+      } catch (err) {
+        console.warn('Could not auto-provision User account for Customer:', err);
+      }
+    }
+
+    const customerName = data.primaryContactName || data.companyName || 'Customer';
+    const waNumber = (data.whatsappNumber || rawPhone).replace(/\D/g, '');
+    const cleanWa = waNumber.length === 10 ? `91${waNumber}` : waNumber;
+    const whatsappMessage = this.formatWhatsAppMessage(customerName, cleanPhone, plainPassword);
+
+    const credentials = {
+      customerId: customer.id,
+      customerName,
+      companyName: customer.companyName,
+      username: cleanPhone,
+      password: plainPassword,
+      phone: cleanPhone,
+      whatsappNumber: waNumber,
+      loginUrl: 'http://98.130.113.96/',
+      message: whatsappMessage,
+      waLink: `https://wa.me/${cleanWa}?text=${encodeURIComponent(whatsappMessage)}`,
+    };
+
+    return {
+      ...customer,
+      credentials,
+    };
+  }
+
+  async resetCustomerCredentials(customerId: string) {
+    const customer = await this.prisma.customer.findUnique({
+      where: { id: customerId },
+    });
+
+    if (!customer) {
+      throw new NotFoundException(`Customer with ID ${customerId} not found`);
+    }
+
+    const cleanPhone = this.normalizePhone(customer.phone);
+    if (!cleanPhone) {
+      throw new BadRequestException('Customer does not have a valid mobile phone number configured');
+    }
+
+    const plainPassword = this.generateSecurePassword();
+    const hashedPassword = await bcrypt.hash(plainPassword, 10);
+
+    const existingUser = await this.prisma.user.findFirst({
+      where: {
+        OR: [
+          { phone: cleanPhone },
+          { phone: `+91 ${cleanPhone}` },
+          { phone: `+91${cleanPhone}` },
+          ...(customer.email ? [{ email: customer.email.trim() }] : []),
+        ],
+      },
+    });
+
+    if (existingUser) {
+      await this.prisma.user.update({
+        where: { id: existingUser.id },
+        data: {
+          passwordHash: hashedPassword,
+          fullName: customer.primaryContactName || customer.companyName || existingUser.fullName,
+          phone: cleanPhone,
+          isActive: true,
+        },
+      });
+    } else {
+      let userEmail = customer.email?.trim();
+      if (!userEmail) {
+        userEmail = `customer.${cleanPhone}@fleetcommand.local`;
+      } else {
+        const emailExists = await this.prisma.user.findUnique({ where: { email: userEmail } });
+        if (emailExists) {
+          userEmail = `customer.${cleanPhone}@fleetcommand.local`;
+        }
+      }
+
+      const created = await this.prisma.user.create({
+        data: {
+          organizationId: customer.organizationId,
+          fullName: customer.primaryContactName || customer.companyName || 'Fleet Customer',
+          phone: cleanPhone,
+          email: userEmail,
+          passwordHash: hashedPassword,
+          isActive: true,
+        },
+      });
+
+      const adminRole = await this.prisma.role.findFirst({
+        where: { organizationId: customer.organizationId, name: 'ADMINISTRATOR' },
+      });
+      if (adminRole) {
+        await this.prisma.userRole.create({
+          data: {
+            userId: created.id,
+            roleId: adminRole.id,
+          },
+        }).catch(() => {});
+      }
+    }
+
+    const customerName = customer.primaryContactName || customer.companyName || 'Customer';
+    const waNumber = (customer.whatsappNumber || customer.phone).replace(/\D/g, '');
+    const cleanWa = waNumber.length === 10 ? `91${waNumber}` : waNumber;
+    const whatsappMessage = this.formatWhatsAppMessage(customerName, cleanPhone, plainPassword);
+
+    return {
+      customerId: customer.id,
+      customerName,
+      companyName: customer.companyName,
+      username: cleanPhone,
+      password: plainPassword,
+      phone: cleanPhone,
+      whatsappNumber: waNumber,
+      loginUrl: 'http://98.130.113.96/',
+      message: whatsappMessage,
+      waLink: `https://wa.me/${cleanWa}?text=${encodeURIComponent(whatsappMessage)}`,
+    };
+  }
+
+  async getCustomerCredentialsInfo(customerId: string) {
+    const customer = await this.prisma.customer.findUnique({
+      where: { id: customerId },
+    });
+    if (!customer) {
+      throw new NotFoundException(`Customer with ID ${customerId} not found`);
+    }
+
+    const cleanPhone = this.normalizePhone(customer.phone);
+    const existingUser = await this.prisma.user.findFirst({
+      where: {
+        OR: [
+          { phone: cleanPhone },
+          { phone: `+91 ${cleanPhone}` },
+          { phone: `+91${cleanPhone}` },
+          ...(customer.email ? [{ email: customer.email.trim() }] : []),
+        ],
+      },
+      select: {
+        id: true,
+        fullName: true,
+        phone: true,
+        email: true,
+        isActive: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+
+    const customerName = customer.primaryContactName || customer.companyName || 'Customer';
+    const waNumber = (customer.whatsappNumber || customer.phone).replace(/\D/g, '');
+    const cleanWa = waNumber.length === 10 ? `91${waNumber}` : waNumber;
+    const whatsappMessage = this.formatWhatsAppMessage(customerName, cleanPhone);
+
+    return {
+      customerId: customer.id,
+      customerName,
+      companyName: customer.companyName,
+      username: cleanPhone,
+      hasAccount: !!existingUser,
+      user: existingUser,
+      phone: cleanPhone,
+      whatsappNumber: waNumber,
+      cleanWa,
+      loginUrl: 'http://98.130.113.96/',
+      message: whatsappMessage,
+      waLink: `https://wa.me/${cleanWa}?text=${encodeURIComponent(whatsappMessage)}`,
+    };
   }
 
   async updateCustomer(id: string, data: any) {
