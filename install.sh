@@ -179,6 +179,6 @@ echo -e " • Stop platform:                ${BOLD}docker compose -f docker-comp
 echo -e " • Start Live Simulator:         ${BOLD}docker compose -f docker-compose.prod.yml --profile simulator up -d${NC}"
 echo -e " • 1-Click Update Script:        ${BOLD}bash update.sh${NC}"
 echo ""
-echo -e "${YELLOW}Tip: For custom domains & free HTTPS, run:${NC}"
-echo -e "  sudo apt install certbot python3-certbot-nginx && sudo certbot --nginx"
+echo -e "${YELLOW}Tip: To configure free Let's Encrypt SSL (HTTPS) with automated renewal, run:${NC}"
+echo -e "  sudo ./setup-ssl.sh cc.novaiq.in"
 echo -e "${GREEN}========================================================================${NC}"
