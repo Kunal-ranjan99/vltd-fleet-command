@@ -1,6 +1,6 @@
 export const environment = {
   production: true,
-  apiUrl: 'http://98.130.113.96/api',
+  apiUrl: 'https://cc.novaiq.in/api',
   tileLayerUrl: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
   osmTileLayerUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
 };

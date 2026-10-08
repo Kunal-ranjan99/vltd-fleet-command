@@ -323,7 +323,7 @@ import { ToastService } from '../../core/services/toast.service';
 
               <!-- Login URL / Server -->
               <div class="text-[11px] text-base-content/60 flex items-center justify-between px-1">
-                <span>Portal: <code class="font-mono text-primary font-bold">http://98.130.113.96/</code></span>
+                <span>Portal: <code class="font-mono text-primary font-bold">https://cc.novaiq.in/</code></span>
                 <span>WhatsApp: <code class="font-mono">+91 {{ creds.whatsappNumber || creds.phone }}</code></span>
               </div>
 
@@ -904,7 +904,7 @@ export class CustomersComponent implements OnInit {
       ``,
       `📱 *Username / Mobile:* ${creds.username}`,
       passText,
-      `🌐 *Login Portal:* http://98.130.113.96/`,
+      `🌐 *Login Portal:* https://cc.novaiq.in/`,
       `📲 *Mobile App:* Login with your 10-digit mobile number`,
       ``,
       `You can track your vehicles in real-time, view route playback, speed logs, and manage service requests directly on your mobile device.`,

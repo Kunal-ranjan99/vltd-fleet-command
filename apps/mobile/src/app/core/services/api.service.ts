@@ -13,6 +13,13 @@ export class ApiService {
   getBaseUrl(): string {
     if (this.customBaseUrl) return this.customBaseUrl;
     const stored = localStorage.getItem('fleetcommand_api_url');
+    if (stored && (stored.includes('98.130.113.96') || stored.startsWith('http://cc.novaiq.in'))) {
+      const updated = stored
+        .replace('http://98.130.113.96', 'https://cc.novaiq.in')
+        .replace('http://cc.novaiq.in', 'https://cc.novaiq.in');
+      localStorage.setItem('fleetcommand_api_url', updated);
+      return updated;
+    }
     return stored || environment.apiUrl;
   }
 

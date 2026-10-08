@@ -27,7 +27,7 @@ export class CustomersService {
       ``,
       `📱 *Username / Mobile:* ${username}`,
       passText,
-      `🌐 *Login Portal:* http://98.130.113.96/`,
+      `🌐 *Login Portal:* https://cc.novaiq.in/`,
       `📲 *Mobile App:* Login with your 10-digit mobile number`,
       ``,
       `You can track your vehicles in real-time, view route playback, speed logs, and manage service requests directly on your mobile device.`,
@@ -298,7 +298,7 @@ export class CustomersService {
       password: plainPassword,
       phone: cleanPhone,
       whatsappNumber: waNumber,
-      loginUrl: 'http://98.130.113.96/',
+      loginUrl: 'https://cc.novaiq.in/',
       message: whatsappMessage,
       waLink: `https://wa.me/${cleanWa}?text=${encodeURIComponent(whatsappMessage)}`,
     };
@@ -395,7 +395,7 @@ export class CustomersService {
       password: plainPassword,
       phone: cleanPhone,
       whatsappNumber: waNumber,
-      loginUrl: 'http://98.130.113.96/',
+      loginUrl: 'https://cc.novaiq.in/',
       message: whatsappMessage,
       waLink: `https://wa.me/${cleanWa}?text=${encodeURIComponent(whatsappMessage)}`,
     };
@@ -445,7 +445,7 @@ export class CustomersService {
       phone: cleanPhone,
       whatsappNumber: waNumber,
       cleanWa,
-      loginUrl: 'http://98.130.113.96/',
+      loginUrl: 'https://cc.novaiq.in/',
       message: whatsappMessage,
       waLink: `https://wa.me/${cleanWa}?text=${encodeURIComponent(whatsappMessage)}`,
     };
