@@ -37,5 +37,15 @@ export class ExpiryController {
   getCampaignStats() {
     return this.expiryService.getWhatsAppCampaignStats();
   }
+
+  @Post('call-logs')
+  logCall(@Body() body: any, @Request() req: any) {
+    return this.expiryService.logCall(body, req.user);
+  }
+
+  @Get('call-logs/:customerId')
+  getCallHistory(@Param('customerId') customerId: string) {
+    return this.expiryService.getCallHistory(customerId);
+  }
 }
 

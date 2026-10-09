@@ -346,6 +346,7 @@ model Customer {
   paymentReceipts    PaymentReceipt[]
   serviceBookings    ServiceBooking[]
   whatsappReminders  WhatsAppReminderLog[]
+  rechargeCallLogs   RechargeCallLog[]
 
   @@map("customers")
 }
@@ -407,6 +408,7 @@ model Device {
   latestPosition       LatestDevicePosition?
   telemetryHistories   TelemetryHistory[]
   whatsappReminders    WhatsAppReminderLog[]
+  rechargeCallLogs     RechargeCallLog[]
 
   @@index([status])
   @@index([oemId, modelId])
@@ -577,6 +579,32 @@ model WhatsAppReminderLog {
   device         Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
   @@map("whatsapp_reminder_logs")
+}
+
+model RechargeCallLog {
+  id                 String    @id @default(uuid())
+  customerId         String
+  subscriptionId     String?
+  deviceId           String?
+  vehicleRegNo       String?
+  operatorId         String?
+  operatorName       String    @default("Agent")
+  disposition        String    // CALL_AGAIN, NO_ANSWER, PROMISED_TO_PAY, RECHARGED, NOT_INTERESTED, BUSY, WRONG_NUMBER
+  dispositionLabel   String?
+  notes              String?
+  callbackDate       DateTime?
+  callbackSlot       String?   // MORNING, AFTERNOON, EVENING, ANYTIME
+  promiseAmount      Float?
+  promiseDate        DateTime?
+  createdAt          DateTime  @default(now())
+
+  customer           Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  device             Device?   @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([customerId])
+  @@index([callbackDate])
+  @@index([createdAt])
+  @@map("recharge_call_logs")
 }
 
 // ==========================================

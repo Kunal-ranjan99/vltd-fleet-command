@@ -49,6 +49,34 @@ export enum ExpiryCategory {
   UNKNOWN = 'UNKNOWN'
 }
 
+export enum CallDisposition {
+  CALL_AGAIN = 'CALL_AGAIN',
+  NO_ANSWER = 'NO_ANSWER',
+  PROMISED_TO_PAY = 'PROMISED_TO_PAY',
+  RECHARGED = 'RECHARGED',
+  NOT_INTERESTED = 'NOT_INTERESTED',
+  BUSY = 'BUSY',
+  WRONG_NUMBER = 'WRONG_NUMBER'
+}
+
+export interface RechargeCallLogDto {
+  id?: string;
+  customerId: string;
+  subscriptionId?: string;
+  deviceId?: string;
+  vehicleRegNo?: string;
+  operatorId?: string;
+  operatorName?: string;
+  disposition: CallDisposition | string;
+  dispositionLabel?: string;
+  notes?: string;
+  callbackDate?: string | Date | null;
+  callbackSlot?: string | null;
+  promiseAmount?: number | null;
+  promiseDate?: string | Date | null;
+  createdAt?: string | Date;
+}
+
 export enum PaymentStatus {
   DRAFT = 'DRAFT',
   POSTED = 'POSTED',

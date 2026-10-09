@@ -46,12 +46,62 @@ export class ExpiryService {
       orderBy: { validityExpiry: 'asc' },
     });
 
-    // Classify into exact operational buckets
+    // Extract all customer IDs from assignments to bulk fetch their call histories
+    const customerIds = Array.from(
+      new Set(
+        subscriptions
+          .map((s) => s.profile.device.customerAssignments[0]?.customer?.id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+
+    // Fetch all call logs for these customers ordered by createdAt DESC
+    const callLogs = await this.prisma.rechargeCallLog.findMany({
+      where: {
+        customerId: { in: customerIds },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const logsByCustomer = new Map<string, typeof callLogs>();
+    for (const log of callLogs) {
+      if (!logsByCustomer.has(log.customerId)) {
+        logsByCustomer.set(log.customerId, []);
+      }
+      logsByCustomer.get(log.customerId)!.push(log);
+    }
+
+    // Today in Asia/Kolkata timezone (YYYY-MM-DD)
+    const todayIstStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+    // Classify into exact operational buckets & attach latest call outcomes
     const classified = subscriptions.map((sub) => {
       const cat = classifyExpiry(sub.validityExpiry);
       const assignment = sub.profile.device.customerAssignments[0];
       const customer = assignment?.customer;
       const vehicle = assignment?.vehicle;
+
+      const custLogs = customer ? logsByCustomer.get(customer.id) || [] : [];
+      const latestCall = custLogs.length > 0 ? custLogs[0] : null;
+
+      let isCallbackDueToday = false;
+      let isCallbackOverdue = false;
+      let callbackFormatted: string | null = null;
+
+      if (latestCall && latestCall.callbackDate) {
+        const cbDate = new Date(latestCall.callbackDate);
+        const cbDateStr = cbDate.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+        callbackFormatted = formatKolkataDateTime(cbDate);
+
+        // Active callback triggers if disposition is CALL_AGAIN or PROMISED_TO_PAY
+        if (latestCall.disposition === 'CALL_AGAIN' || latestCall.disposition === 'PROMISED_TO_PAY') {
+          if (cbDateStr === todayIstStr) {
+            isCallbackDueToday = true;
+          } else if (cbDateStr < todayIstStr) {
+            isCallbackOverdue = true;
+          }
+        }
+      }
 
       return {
         subscriptionId: sub.id,
@@ -87,7 +137,33 @@ export class ExpiryService {
               vehicleType: vehicle.vehicleType,
             }
           : null,
+        latestCallLog: latestCall
+          ? {
+              id: latestCall.id,
+              disposition: latestCall.disposition,
+              dispositionLabel: latestCall.dispositionLabel,
+              notes: latestCall.notes,
+              callbackDate: latestCall.callbackDate,
+              callbackFormatted,
+              callbackSlot: latestCall.callbackSlot,
+              operatorName: latestCall.operatorName,
+              promiseAmount: latestCall.promiseAmount,
+              promiseDate: latestCall.promiseDate,
+              createdAt: latestCall.createdAt,
+              createdAtFormatted: formatKolkataDateTime(latestCall.createdAt),
+            }
+          : null,
+        totalCallsCount: custLogs.length,
+        isCallbackDueToday,
+        isCallbackOverdue,
       };
+    });
+
+    // Count calls made in the last 24 hours
+    const callsMadeToday = await this.prisma.rechargeCallLog.count({
+      where: {
+        createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+      },
     });
 
     // Calculate KPI summary counts
@@ -99,12 +175,31 @@ export class ExpiryService {
       within15Days: classified.filter((s) => s.category === ExpiryCategory.WITHIN_15_DAYS).length,
       activeBeyond: classified.filter((s) => s.category === ExpiryCategory.ACTIVE_BEYOND).length,
       unknown: classified.filter((s) => s.category === ExpiryCategory.UNKNOWN).length,
+      callbacksDue: classified.filter((s) => s.isCallbackDueToday || s.isCallbackOverdue).length,
+      callbacksToday: classified.filter((s) => s.isCallbackDueToday).length,
+      callbacksOverdue: classified.filter((s) => s.isCallbackOverdue).length,
+      callsMadeToday,
     };
 
-    // Filter by category if requested
+    // Filter by operational category or telecalling filter
     let filtered = classified;
     if (params.category && params.category !== 'ALL') {
-      filtered = filtered.filter((s) => s.category === params.category);
+      if (params.category === 'CALLBACKS_DUE') {
+        filtered = filtered.filter((s) => s.isCallbackDueToday || s.isCallbackOverdue);
+      } else if (params.category === 'TELECALLING_QUEUE') {
+        // Pending recharge customers (Expired, Today, 1-7 Days, 8-15 Days) + any callbacks due
+        filtered = filtered.filter(
+          (s) =>
+            s.category === ExpiryCategory.EXPIRED ||
+            s.category === ExpiryCategory.TODAY ||
+            s.category === ExpiryCategory.WITHIN_7_DAYS ||
+            s.category === ExpiryCategory.WITHIN_15_DAYS ||
+            s.isCallbackDueToday ||
+            s.isCallbackOverdue,
+        );
+      } else {
+        filtered = filtered.filter((s) => s.category === params.category);
+      }
     }
 
     // Filter by search term
@@ -116,9 +211,40 @@ export class ExpiryService {
           s.serialNumber.toLowerCase().includes(q) ||
           (s.customer?.name && s.customer.name.toLowerCase().includes(q)) ||
           (s.vehicle?.registrationNumber && s.vehicle.registrationNumber.toLowerCase().includes(q)) ||
-          (s.msisdn && s.msisdn.includes(q)),
+          (s.msisdn && s.msisdn.includes(q)) ||
+          (s.latestCallLog?.notes && s.latestCallLog.notes.toLowerCase().includes(q)) ||
+          (s.latestCallLog?.operatorName && s.latestCallLog.operatorName.toLowerCase().includes(q)),
       );
     }
+
+    // AUTOMATED PRIORITY QUEUE LOGIC:
+    // 1. Callbacks due TODAY are strictly at the top of the call list!
+    // 2. Overdue callbacks from past days are immediately next!
+    // 3. Customers expiring TODAY next!
+    // 4. Overdue/expired subscriptions next!
+    // 5. Expiring soonest (within 1-7 days, then 8-15 days) ordered by validityExpiry ASC!
+    filtered.sort((a, b) => {
+      // 1. Scheduled callback for today
+      if (a.isCallbackDueToday && !b.isCallbackDueToday) return -1;
+      if (!a.isCallbackDueToday && b.isCallbackDueToday) return 1;
+
+      // 2. Overdue callbacks from previous days
+      if (a.isCallbackOverdue && !b.isCallbackOverdue) return -1;
+      if (!a.isCallbackOverdue && b.isCallbackOverdue) return 1;
+
+      // 3. Expiring Today
+      if (a.category === ExpiryCategory.TODAY && b.category !== ExpiryCategory.TODAY) return -1;
+      if (a.category !== ExpiryCategory.TODAY && b.category === ExpiryCategory.TODAY) return 1;
+
+      // 4. Expired
+      if (a.category === ExpiryCategory.EXPIRED && b.category !== ExpiryCategory.EXPIRED) return -1;
+      if (a.category !== ExpiryCategory.EXPIRED && b.category === ExpiryCategory.EXPIRED) return 1;
+
+      // 5. Default by earliest validity expiry
+      const timeA = a.validityExpiry ? new Date(a.validityExpiry).getTime() : 0;
+      const timeB = b.validityExpiry ? new Date(b.validityExpiry).getTime() : 0;
+      return timeA - timeB;
+    });
 
     const total = filtered.length;
     const paginated = filtered.slice((page - 1) * limit, page * limit);
@@ -133,6 +259,128 @@ export class ExpiryService {
         totalPages: Math.ceil(total / limit),
       },
     };
+  }
+
+  // 1.1 Log Telecalling Response
+  async logCall(
+    data: {
+      customerId: string;
+      subscriptionId?: string;
+      deviceId?: string;
+      vehicleRegNo?: string;
+      disposition: string;
+      dispositionLabel?: string;
+      notes?: string;
+      callbackDate?: string | Date;
+      callbackSlot?: string;
+      promiseAmount?: number;
+      promiseDate?: string | Date;
+    },
+    user: any,
+  ) {
+    const operatorName = user?.fullName || user?.email || 'Agent';
+    const operatorId = user?.id;
+
+    let label = data.dispositionLabel;
+    if (!label) {
+      switch (data.disposition) {
+        case 'CALL_AGAIN':
+          label = 'Call Again / Postponed';
+          break;
+        case 'NO_ANSWER':
+          label = 'No Answer / Ringing';
+          break;
+        case 'PROMISED_TO_PAY':
+          label = 'Payment Promised';
+          break;
+        case 'RECHARGED':
+          label = 'Already Recharged';
+          break;
+        case 'NOT_INTERESTED':
+          label = 'Not Interested / Vehicle Sold';
+          break;
+        case 'BUSY':
+          label = 'Customer Busy / Call Back Later';
+          break;
+        case 'WRONG_NUMBER':
+          label = 'Wrong / Invalid Number';
+          break;
+        default:
+          label = data.disposition;
+          break;
+      }
+    }
+
+    const parsedCallbackDate = data.callbackDate ? new Date(data.callbackDate) : null;
+    const parsedPromiseDate = data.promiseDate ? new Date(data.promiseDate) : null;
+
+    const log = await this.prisma.rechargeCallLog.create({
+      data: {
+        customerId: data.customerId,
+        subscriptionId: data.subscriptionId,
+        deviceId: data.deviceId,
+        vehicleRegNo: data.vehicleRegNo,
+        operatorId,
+        operatorName,
+        disposition: data.disposition,
+        dispositionLabel: label,
+        notes: data.notes || '',
+        callbackDate: parsedCallbackDate,
+        callbackSlot: data.callbackSlot || null,
+        promiseAmount: data.promiseAmount ? Number(data.promiseAmount) : null,
+        promiseDate: parsedPromiseDate,
+      },
+    });
+
+    // Also record on customer CRM timeline
+    const cbInfo = parsedCallbackDate
+      ? ` Callback requested for ${formatKolkataDateTime(parsedCallbackDate)} (${data.callbackSlot || 'Anytime'}).`
+      : '';
+    const notesInfo = data.notes ? ` Notes: "${data.notes}".` : '';
+
+    await this.prisma.crmTimeline.create({
+      data: {
+        customerId: data.customerId,
+        deviceId: data.deviceId,
+        eventType: 'NOTE',
+        title: `Telecalling: ${label}`,
+        description: `Operator ${operatorName} recorded [${label}].${notesInfo}${cbInfo}`,
+        metadata: JSON.stringify({
+          callLogId: log.id,
+          disposition: data.disposition,
+          dispositionLabel: label,
+          callbackDate: parsedCallbackDate,
+          callbackSlot: data.callbackSlot,
+          operatorName,
+        }),
+        actorUserId: operatorId,
+      },
+    }).catch(() => {});
+
+    return {
+      success: true,
+      log: {
+        ...log,
+        createdAtFormatted: formatKolkataDateTime(log.createdAt),
+        callbackFormatted: log.callbackDate ? formatKolkataDateTime(log.callbackDate) : null,
+      },
+    };
+  }
+
+  // 1.2 Get Full Conversation & Call History for Customer
+  async getCallHistory(customerId: string) {
+    const logs = await this.prisma.rechargeCallLog.findMany({
+      where: { customerId },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+
+    return logs.map((l) => ({
+      ...l,
+      createdAtFormatted: formatKolkataDateTime(l.createdAt),
+      callbackFormatted: l.callbackDate ? formatKolkataDateTime(l.callbackDate) : null,
+      promiseDateFormatted: l.promiseDate ? formatKolkataDateTime(l.promiseDate) : null,
+    }));
   }
 
   // Generate WhatsApp Reminder Click-to-Chat URL
