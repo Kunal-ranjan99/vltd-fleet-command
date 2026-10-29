@@ -3,6 +3,20 @@
   <div class="fc-auth-art"><svg viewBox="0 0 360 190" fill="none" aria-hidden="true"><path d="M-10 40h150l90 90h145M-10 115h120l90-90h180M45-10v210M290-10v210M-10 160h400" stroke="#90b89c" stroke-opacity=".15" stroke-width="16"/><path d="M-10 40h150l90 90h145M-10 115h120l90-90h180M45-10v210M290-10v210M-10 160h400" stroke="#90b89c" stroke-opacity=".13"/><path d="M45 130V90q0-15 15-15h77q10 0 18 8l35 34q8 8 18 8h67V77" stroke="#95d4af" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 6"/><circle cx="45" cy="130" r="6" fill="#dcf4e4"/><circle cx="45" cy="130" r="12" stroke="#dcf4e4" stroke-opacity=".3"/><circle cx="275" cy="77" r="5" fill="#dcf4e4"/></svg><span class="fc-art-badge">Your fleet. One clear view.</span><span class="fc-art-unit"><fc-icon name="fleet" /></span><span class="fc-art-caption">Stay connected to every journey.</span></div>
   <div class="fc-form-heading"><span class="fc-eyebrow">Welcome back</span><h1>Good to see you.</h1><p>Sign in to keep your fleet moving.</p></div>
   <form class="fc-form" (ngSubmit)="handleLogin()">
+    <div style="margin: 4px 0 10px; display: flex; flex-direction: column; gap: 6px;">
+      <span style="font-size: 11px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;">Quick 1-Tap Sign In:</span>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+        <button type="button" class="fc-btn sm outline" (click)="fillCredentials('9822233344', 'Demo@12345')" style="font-size: 11px; padding: 4px 8px; border-radius: 6px; cursor: pointer;">
+          👤 Owner (9822233344)
+        </button>
+        <button type="button" class="fc-btn sm outline" (click)="fillCredentials('9800000000', 'Admin@12345')" style="font-size: 11px; padding: 4px 8px; border-radius: 6px; cursor: pointer;">
+          👑 Admin (9800000000)
+        </button>
+        <button type="button" class="fc-btn sm outline" (click)="fillCredentials('9811122233', 'Driver@12345')" style="font-size: 11px; padding: 4px 8px; border-radius: 6px; cursor: pointer;">
+          🚚 Driver (9811122233)
+        </button>
+      </div>
+    </div>
     <div class="fc-field"><label for="login-mobile">Mobile number</label><div class="fc-phone-input"><span>+91</span><input id="login-mobile" class="fc-input" type="tel" inputmode="numeric" maxlength="10" autocomplete="username" [(ngModel)]="mobile" name="mobile" required placeholder="Enter your mobile number" /></div></div>
     <div class="fc-field"><div class="fc-row fc-between"><label for="login-password">Password</label><a class="fc-text-link" routerLink="/auth/forgot-password" style="min-height:24px">Forgot password?</a></div><div class="fc-input-wrap"><input id="login-password" class="fc-input" [type]="showPassword() ? 'text' : 'password'" [(ngModel)]="password" name="password" required autocomplete="current-password" placeholder="Enter your password" /><button type="button" class="fc-icon-btn" (click)="showPassword.set(!showPassword())" [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'" [attr.aria-pressed]="showPassword()"><fc-icon [name]="showPassword() ? 'lock' : 'eye'" /></button></div></div>
     <button type="submit" class="fc-btn full" [disabled]="isLoading() || !mobile || mobile.length !== 10 || !password">@if(isLoading()){<fc-icon name="refresh" class="fc-spin" />}<span>{{isLoading() ? 'Signing in…' : 'Sign in'}}</span>@if(!isLoading()){<fc-icon name="arrow" />}</button>

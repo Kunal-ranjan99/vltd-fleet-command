@@ -63,15 +63,10 @@ export class AuthService {
     };
     return this.api.post<any>('auth/login', payload).pipe(
       tap((res) => {
-        const userRoles = res?.user?.roles || [res?.user?.role];
-        const isStrictSuperAdminOnly = userRoles.includes('SUPER_ADMIN') && !userRoles.includes('FLEET_OPERATOR') && !userRoles.includes('DRIVER');
-        if (isStrictSuperAdminOnly) {
-          this.toast.error('Super Admin access is restricted to the Web Portal. Please sign in via the web application.');
-          throw new Error('Super Admin access restricted to Web Portal.');
-        }
-
         if (res?.accessToken) {
           localStorage.setItem('fleetcommand_jwt', res.accessToken);
+          localStorage.setItem('fleetcommand_seen_onboarding', 'true');
+          this.hasSeenOnboarding.set(true);
           const profile: UserProfile = res.user || {
             id: 'usr_mobile',
             phone: credentials.mobile || credentials.phone,
