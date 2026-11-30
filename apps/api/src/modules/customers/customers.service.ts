@@ -18,8 +18,13 @@ export class CustomersService {
     return `${word}@${num}`;
   }
 
+  private getPortalUrl(): string {
+    return (process.env.APP_URL || 'https://fleet.novaiq.in').replace(/\/+$/, '') + '/';
+  }
+
   private formatWhatsAppMessage(customerName: string, username: string, password?: string): string {
     const passText = password ? `🔑 *Password:* ${password}` : '🔑 *Password:* (Use your existing login password)';
+    const portalUrl = this.getPortalUrl();
     return [
       `🚛 *Welcome to FleetCommand Mobile App!*`,
       ``,
@@ -27,7 +32,7 @@ export class CustomersService {
       ``,
       `📱 *Username / Mobile:* ${username}`,
       passText,
-      `🌐 *Login Portal:* https://cc.novaiq.in/`,
+      `🌐 *Login Portal:* ${portalUrl}`,
       `📲 *Mobile App:* Login with your 10-digit mobile number`,
       ``,
       `You can track your vehicles in real-time, view route playback, speed logs, and manage service requests directly on your mobile device.`,
@@ -298,7 +303,7 @@ export class CustomersService {
       password: plainPassword,
       phone: cleanPhone,
       whatsappNumber: waNumber,
-      loginUrl: 'https://cc.novaiq.in/',
+      loginUrl: this.getPortalUrl(),
       message: whatsappMessage,
       waLink: `https://wa.me/${cleanWa}?text=${encodeURIComponent(whatsappMessage)}`,
     };
@@ -395,7 +400,7 @@ export class CustomersService {
       password: plainPassword,
       phone: cleanPhone,
       whatsappNumber: waNumber,
-      loginUrl: 'https://cc.novaiq.in/',
+      loginUrl: this.getPortalUrl(),
       message: whatsappMessage,
       waLink: `https://wa.me/${cleanWa}?text=${encodeURIComponent(whatsappMessage)}`,
     };
@@ -445,7 +450,7 @@ export class CustomersService {
       phone: cleanPhone,
       whatsappNumber: waNumber,
       cleanWa,
-      loginUrl: 'https://cc.novaiq.in/',
+      loginUrl: this.getPortalUrl(),
       message: whatsappMessage,
       waLink: `https://wa.me/${cleanWa}?text=${encodeURIComponent(whatsappMessage)}`,
     };

@@ -276,5 +276,5 @@ echo -e " • Check container status:       ${BOLD}docker compose -f docker-comp
 echo -e " • View all container logs:      ${BOLD}docker compose -f docker-compose.prod.yml logs -f${NC}"
 echo -e " • Restart platform:             ${BOLD}docker compose -f docker-compose.prod.yml restart${NC}"
 echo -e " • 1-Click Update Script:        ${BOLD}sudo ./update.sh${NC}"
-echo -e " • Setup SSL / HTTPS Domain:     ${BOLD}sudo ./setup-ssl.sh <your-domain>${NC}"
+echo -e " • Setup SSL / HTTPS Domain:     ${BOLD}sudo ./setup-ssl.sh fleet.novaiq.in${NC}"
 echo -e "${GREEN}========================================================================${NC}"

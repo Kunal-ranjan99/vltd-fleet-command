@@ -16,6 +16,7 @@ export class ApiService {
     if (stored) {
       if (
         stored.includes('98.130.113.96') ||
+        stored.includes('cc.novaiq.in') ||
         stored.includes(':3000') ||
         stored.startsWith('http://') ||
         !stored.endsWith('/api')
