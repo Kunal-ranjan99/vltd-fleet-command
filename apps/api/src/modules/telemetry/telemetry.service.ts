@@ -116,11 +116,12 @@ export class TelemetryService {
     const rustPacketMap = new Map<string, string>();
     const rustTypesMap = new Map<string, string[]>();
     let redisActiveImeis: string[] = [];
+    let allImeisToQuery: string[] = devices.map((d) => d.imei);
 
     try {
       if (this.redisService.client) {
         redisActiveImeis = (await this.redisService.client.smembers('devices:active')) || [];
-        const allImeisToQuery = Array.from(new Set([...devices.map((d) => d.imei), ...redisActiveImeis]));
+        allImeisToQuery = Array.from(new Set([...devices.map((d) => d.imei), ...redisActiveImeis]));
 
         if (allImeisToQuery.length > 0) {
           const pipeline = this.redisService.client.pipeline();
@@ -275,43 +276,6 @@ export class TelemetryService {
       const lonDir = rustTelem?.longitude_dir ?? (lon >= 0 ? 'E' : 'W');
       const formattedCoords = `${Math.abs(lat).toFixed(6)},${latDir},${Math.abs(lon).toFixed(6)},${lonDir}`;
       const vehReg = rustTelem?.vehicle_reg_no || `BR26GB7381` || `DEV-${imei.slice(-4)}`;
-
-      // Auto-upsert into PostgreSQL Device table so it exists permanently
-      this.prisma.device.upsert({
-        where: { imei },
-        create: {
-          imei,
-          serialNumber: `SN-${imei.slice(-6)}`,
-          status: 'RECEIVED',
-        },
-        update: {},
-      }).then((dev) => {
-        this.prisma.latestDevicePosition.upsert({
-          where: { deviceId: dev.id },
-          create: {
-            deviceId: dev.id,
-            latitude: lat,
-            longitude: lon,
-            speedKph: rustTelem?.speed_kph ?? 0,
-            headingDeg: rustTelem?.heading_deg ?? 0,
-            ignition: rustTelem?.ignition ?? false,
-            batteryVoltage: rustTelem?.main_input_voltage ?? 12.1,
-            satelliteCount: rustTelem?.satellite_count ?? 12,
-            connectivityStatus: 'ONLINE',
-            eventTime: rustTelem?.timestamp_iso ? new Date(rustTelem.timestamp_iso) : new Date(),
-          },
-          update: {
-            latitude: lat,
-            longitude: lon,
-            speedKph: rustTelem?.speed_kph ?? 0,
-            headingDeg: rustTelem?.heading_deg ?? 0,
-            ignition: rustTelem?.ignition ?? false,
-            batteryVoltage: rustTelem?.main_input_voltage ?? 12.1,
-            connectivityStatus: 'ONLINE',
-            eventTime: rustTelem?.timestamp_iso ? new Date(rustTelem.timestamp_iso) : new Date(),
-          },
-        }).catch(() => {});
-      }).catch(() => {});
 
       outputDevices.push({
         deviceId: `dev_${imei}`,

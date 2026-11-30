@@ -74,8 +74,31 @@ pub fn extract_any_imei(raw: &str) -> Option<String> {
     None
 }
 
-/// Robust packet parser adhering to the official AIS-140 / VLTD Excel Specification:
-/// Handles Standard Data Packets ($PVT/NR/BD/etc.), Emergency Alerts ($EPB), Device Login, and Health Packets.
+/// Checks if a string conforms to Indian Vehicle Registration format (e.g. "BR26GB7381", "DL1PC9821", "MH01AB1234")
+pub fn is_indian_vehicle_reg(token: &str) -> bool {
+    let t = token.trim();
+    if t.len() < 8 || t.len() > 12 {
+        return false;
+    }
+    let chars: Vec<char> = t.chars().collect();
+    // First 2 characters must be alphabetic state code (BR, DL, MH, UP, KA, etc.)
+    if !chars[0].is_ascii_alphabetic() || !chars[1].is_ascii_alphabetic() {
+        return false;
+    }
+    // 3rd character must be a digit (district code)
+    if !chars[2].is_ascii_digit() {
+        return false;
+    }
+    // Last 2 characters must be digits (vehicle sequence number)
+    let len = chars.len();
+    if !chars[len - 1].is_ascii_digit() || !chars[len - 2].is_ascii_digit() {
+        return false;
+    }
+    true
+}
+
+/// Robust, universal, multi-company packet parser for AIS-140 / VLTD hardware.
+/// Adaptively extracts telemetry across varying manufacturers (MENT, TRAXINA, Rosmerta, Arya, Convex, etc.)
 pub fn parse_packet(raw_line: &str) -> Option<ParsedPacket> {
     let clean = try_hex_to_string(raw_line);
     let trimmed = clean.trim();
@@ -112,68 +135,76 @@ pub fn parse_packet(raw_line: &str) -> Option<ParsedPacket> {
         return None;
     }
 
-    // Find 14-16 digit IMEI and its index within the packet
-    let (imei_idx, imei) = find_imei_with_index(&parts)?;
+    // 1. Locate 14-16 digit numeric IMEI
+    let (imei_idx, imei) = match find_imei_with_index(&parts) {
+        Some(res) => res,
+        None => {
+            // Fallback: search for IMEI anywhere in raw string
+            let extracted = extract_any_imei(raw_line)?;
+            (999, extracted)
+        }
+    };
+
     let now = Utc::now().to_rfc3339();
 
-    let mut vendor_id = None;
-    let mut firmware_version = None;
+    let mut vendor_id: Option<String> = None;
+    let mut firmware_version: Option<String> = None;
     let mut packet_type = header.clone();
-    let mut alert_id = None;
-    let mut packet_mode = None;
-    let mut packet_status_str = None;
-    let mut vehicle_reg_no = None;
-    let mut gps_fix = None;
+    let mut alert_id: Option<String> = None;
+    let mut packet_mode: Option<char> = None;
+    let mut packet_status_str: Option<String> = None;
+    let mut vehicle_reg_no: Option<String> = None;
+    let mut gps_fix: Option<bool> = None;
     let mut timestamp_iso = now.clone();
-    let mut latitude = None;
-    let mut latitude_dir = None;
-    let mut longitude = None;
-    let mut longitude_dir = None;
-    let mut speed_kph = None;
-    let mut heading_deg = None;
-    let mut satellite_count = None;
-    let mut altitude = None;
-    let mut pdop = None;
-    let mut hdop = None;
-    let mut network_operator = None;
-    let mut ignition = None;
-    let mut main_power_status = None;
-    let mut main_input_voltage = None;
-    let mut battery_voltage = None;
-    let mut emergency_status = None;
-    let mut tamper_alert = None;
-    let mut gsm_signal_strength = None;
-    let mut mcc = None;
-    let mut mnc = None;
-    let mut lac = None;
-    let mut cell_id = None;
-    let digital_inputs = None;
-    let digital_outputs = None;
-    let mut frame_number = None;
+    let mut latitude: Option<f64> = None;
+    let mut latitude_dir: Option<char> = None;
+    let mut longitude: Option<f64> = None;
+    let mut longitude_dir: Option<char> = None;
+    let mut speed_kph: Option<f64> = None;
+    let mut heading_deg: Option<f64> = None;
+    let mut satellite_count: Option<u32> = None;
+    let mut altitude: Option<f64> = None;
+    let mut pdop: Option<f64> = None;
+    let mut hdop: Option<f64> = None;
+    let mut network_operator: Option<String> = None;
+    let mut ignition: Option<bool> = None;
+    let mut main_power_status: Option<bool> = None;
+    let mut main_input_voltage: Option<f64> = None;
+    let mut battery_voltage: Option<f64> = None;
+    let mut emergency_status: Option<bool> = None;
+    let mut tamper_alert: Option<char> = None;
+    let mut gsm_signal_strength: Option<u32> = None;
+    let mut mcc: Option<String> = None;
+    let mut mnc: Option<String> = None;
+    let mut lac: Option<String> = None;
+    let mut cell_id: Option<String> = None;
+    let mut digital_inputs: Option<String> = None;
+    let mut digital_outputs: Option<String> = None;
+    let mut frame_number: Option<String> = None;
 
-    // Check if this is the Standard AIS-140 Data Packet format:
-    // [imei, reg_no, fix, date, time, lat, lat_dir, lon, lon_dir, speed, heading, ...]
-    let is_standard_ais140 = parts.len() > imei_idx + 8
-        && (parts.get(imei_idx + 6) == Some(&"N") || parts.get(imei_idx + 6) == Some(&"S"))
-        && (parts.get(imei_idx + 8) == Some(&"E") || parts.get(imei_idx + 8) == Some(&"W"));
+    // Check if this is an Emergency Alert ($EPB / $EMR)
+    if header == "EPB" || parts.get(1) == Some(&"EMR") || parts.get(1) == Some(&"SEM") {
+        packet_type = "EMR".to_string();
+        packet_mode = Some('E');
+        packet_status_str = Some("Emergency".to_string());
+        emergency_status = Some(true);
+    }
 
-    if is_standard_ais140 {
-        // 1. Extract prefix metadata (Vendor, Firmware, Packet Type, Alert ID, Status)
+    // 2. Extract prefix metadata (Vendor, Firmware, Packet Type, Mode)
+    if imei_idx < parts.len() {
         if imei_idx >= 6 {
-            // Sample format: $PVT,TRAXINA,4.1.01,NR,02,H,IMEI...
+            // e.g. $PVT,MENT,V134_01,NR,2,H,IMEI... or $PVT,TRAXINA,4.1.01,NR,02,H,IMEI...
             vendor_id = parts.get(1).map(|s| s.to_string());
             firmware_version = parts.get(2).map(|s| s.to_string());
             packet_type = parts.get(3).unwrap_or(&"NR").to_string();
             alert_id = parts.get(4).map(|s| s.to_string());
             packet_mode = parts.get(5).and_then(|s| s.chars().next());
         } else if imei_idx == 5 {
-            // Format: $PVT,VENDOR,VERSION,TYPE,STATUS,IMEI...
             vendor_id = parts.get(1).map(|s| s.to_string());
             firmware_version = parts.get(2).map(|s| s.to_string());
             packet_type = parts.get(3).unwrap_or(&"NR").to_string();
             packet_mode = parts.get(4).and_then(|s| s.chars().next());
         } else if imei_idx == 4 {
-            // Excel sample: $,PVT,1.2.0,NR,L,IMEI...
             vendor_id = parts.get(1).map(|s| s.to_string());
             packet_type = parts.get(2).unwrap_or(&"NR").to_string();
             packet_mode = parts.get(3).and_then(|s| s.chars().next());
@@ -181,213 +212,222 @@ pub fn parse_packet(raw_line: &str) -> Option<ParsedPacket> {
             vendor_id = parts.get(1).map(|s| s.to_string());
             packet_mode = parts.get(2).and_then(|s| s.chars().next());
         }
+    }
 
-        // Map status mode to human readable text
-        packet_status_str = match packet_mode {
-            Some('H') | Some('h') => Some("History".to_string()),
-            Some('L') | Some('l') => Some("Live".to_string()),
-            Some('E') | Some('e') => Some("Emergency".to_string()),
-            Some('A') | Some('a') => Some("Alert".to_string()),
-            _ => Some("Normal".to_string()),
-        };
+    packet_status_str = packet_status_str.or_else(|| match packet_mode {
+        Some('H') | Some('h') => Some("History".to_string()),
+        Some('L') | Some('l') => Some("Live".to_string()),
+        Some('E') | Some('e') => Some("Emergency".to_string()),
+        Some('A') | Some('a') => Some("Alert".to_string()),
+        _ => Some("Normal".to_string()),
+    });
 
-        // 2. Extract vehicle registration & fix
-        if let Some(reg) = parts.get(imei_idx + 1) {
-            if !reg.is_empty() && *reg != "0" {
-                vehicle_reg_no = Some(reg.to_string());
+    // 3. Adaptive Vehicle Registration Number Search
+    for (i, p) in parts.iter().enumerate() {
+        if i != imei_idx && is_indian_vehicle_reg(p) {
+            vehicle_reg_no = Some(p.to_uppercase());
+            break;
+        }
+    }
+    // Fallback if not matched by regex: token directly after IMEI if non-empty and non-numeric
+    if vehicle_reg_no.is_none() && imei_idx + 1 < parts.len() {
+        let candidate = parts[imei_idx + 1];
+        if !candidate.is_empty() && candidate != "0" && !candidate.chars().all(|c| c.is_ascii_digit()) && !candidate.contains('.') {
+            vehicle_reg_no = Some(candidate.to_uppercase());
+        }
+    }
+
+    // 4. Adaptive GPS Coordinates Search
+    // Pattern A: Float followed by 'N'/'S', then Float followed by 'E'/'W'
+    let mut coords_found_idx: Option<usize> = None;
+    for i in 0..parts.len() {
+        if i + 3 < parts.len() {
+            let lat_cand = parts[i];
+            let lat_d = parts[i + 1];
+            let lon_cand = parts[i + 2];
+            let lon_d = parts[i + 3];
+
+            if (lat_d == "N" || lat_d == "S" || lat_d == "n" || lat_d == "s")
+                && (lon_d == "E" || lon_d == "W" || lon_d == "e" || lon_d == "w")
+            {
+                if let (Ok(mut lat_v), Ok(mut lon_v)) = (lat_cand.parse::<f64>(), lon_cand.parse::<f64>()) {
+                    // Check if NMEA DDMM.MMMM format (degrees > 90)
+                    if lat_v.abs() > 90.0 {
+                        let deg = (lat_v.abs() / 100.0).floor();
+                        let min = lat_v.abs() - (deg * 100.0);
+                        lat_v = deg + (min / 60.0);
+                    }
+                    if lon_v.abs() > 180.0 {
+                        let deg = (lon_v.abs() / 100.0).floor();
+                        let min = lon_v.abs() - (deg * 100.0);
+                        lon_v = deg + (min / 60.0);
+                    }
+
+                    let l_char = lat_d.chars().next().unwrap().to_ascii_uppercase();
+                    let o_char = lon_d.chars().next().unwrap().to_ascii_uppercase();
+
+                    if l_char == 'S' { lat_v = -lat_v; }
+                    if o_char == 'W' { lon_v = -lon_v; }
+
+                    latitude = Some(lat_v);
+                    latitude_dir = Some(l_char);
+                    longitude = Some(lon_v);
+                    longitude_dir = Some(o_char);
+                    coords_found_idx = Some(i + 3);
+                    break;
+                }
             }
         }
-        if let Some(fix_str) = parts.get(imei_idx + 2) {
-            gps_fix = Some(*fix_str == "1" || *fix_str == "A");
-        }
+    }
 
-        // 3. Extract GPS Date & Time
-        if let (Some(d_str), Some(t_str)) = (parts.get(imei_idx + 3), parts.get(imei_idx + 4)) {
-            if let Some(ts) = parse_ais140_datetime(d_str, t_str) {
+    // Pattern B: Adjacent floats with decimal point inside valid global coordinate bounds
+    if latitude.is_none() {
+        for i in 0..parts.len() {
+            if i + 1 < parts.len() && i != imei_idx && i + 1 != imei_idx {
+                if parts[i].contains('.') && parts[i + 1].contains('.') {
+                    if let (Ok(lat_v), Ok(lon_v)) = (parts[i].parse::<f64>(), parts[i + 1].parse::<f64>()) {
+                        if lat_v >= -90.0 && lat_v <= 90.0 && lon_v >= -180.0 && lon_v <= 180.0 {
+                            latitude = Some(lat_v);
+                            latitude_dir = Some(if lat_v >= 0.0 { 'N' } else { 'S' });
+                            longitude = Some(lon_v);
+                            longitude_dir = Some(if lon_v >= 0.0 { 'E' } else { 'W' });
+                            coords_found_idx = Some(i + 1);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 5. Adaptive Date & Time Detection
+    for (i, p) in parts.iter().enumerate() {
+        if i == imei_idx {
+            continue;
+        }
+        if p.len() == 8 && p.chars().all(|c| c.is_ascii_digit()) {
+            if let Some(next_p) = parts.get(i + 1) {
+                if next_p.len() >= 6 && next_p.chars().all(|c| c.is_ascii_digit()) {
+                    if let Some(ts) = parse_ais140_datetime(p, next_p) {
+                        timestamp_iso = ts;
+                        break;
+                    }
+                }
+            }
+        } else if p.len() == 14 && p.chars().all(|c| c.is_ascii_digit()) {
+            if let Some(ts) = parse_ais140_datetime(p, "") {
                 timestamp_iso = ts;
-            }
-        }
-
-        // 4. Coordinates with Direction
-        if let (Some(lat_str), Some(lat_d)) = (parts.get(imei_idx + 5), parts.get(imei_idx + 6)) {
-            if let Ok(mut lat_val) = lat_str.parse::<f64>() {
-                let dir_char = lat_d.chars().next().unwrap_or('N');
-                if dir_char == 'S' {
-                    lat_val = -lat_val;
-                }
-                latitude = Some(lat_val);
-                latitude_dir = Some(dir_char);
-            }
-        }
-
-        if let (Some(lon_str), Some(lon_d)) = (parts.get(imei_idx + 7), parts.get(imei_idx + 8)) {
-            if let Ok(mut lon_val) = lon_str.parse::<f64>() {
-                let dir_char = lon_d.chars().next().unwrap_or('E');
-                if dir_char == 'W' {
-                    lon_val = -lon_val;
-                }
-                longitude = Some(lon_val);
-                longitude_dir = Some(dir_char);
-            }
-        }
-
-        // 5. Speed & Heading
-        if let Some(spd) = parts.get(imei_idx + 9) {
-            speed_kph = spd.parse::<f64>().ok();
-        }
-        if let Some(hdg) = parts.get(imei_idx + 10) {
-            heading_deg = hdg.parse::<f64>().ok();
-        }
-
-        // 6. Satellites & Altitude & DOP
-        if let Some(sat) = parts.get(imei_idx + 11) {
-            satellite_count = sat.parse::<u32>().ok();
-        }
-        if let Some(alt) = parts.get(imei_idx + 12) {
-            altitude = alt.parse::<f64>().ok();
-        }
-        if let Some(pd) = parts.get(imei_idx + 13) {
-            pdop = pd.parse::<f64>().ok();
-        }
-        if let Some(hd) = parts.get(imei_idx + 14) {
-            hdop = hd.parse::<f64>().ok();
-        }
-
-        // 7. Network Operator
-        if let Some(op) = parts.get(imei_idx + 15) {
-            if !op.is_empty() {
-                network_operator = Some(op.to_string());
-            }
-        }
-
-        // 8. Ignition & Main Power Status
-        if let Some(ign) = parts.get(imei_idx + 16) {
-            ignition = Some(*ign == "1" || *ign == "T" || *ign == "true");
-        }
-        if let Some(mp) = parts.get(imei_idx + 17) {
-            main_power_status = Some(*mp == "1");
-        }
-
-        // 9. Battery Voltages (Main input & internal battery)
-        if let Some(mv) = parts.get(imei_idx + 18) {
-            main_input_voltage = mv.parse::<f64>().ok();
-        }
-        if let Some(bv) = parts.get(imei_idx + 19) {
-            battery_voltage = bv.parse::<f64>().ok();
-        }
-
-        // 10. Emergency Status & Tamper Alert
-        if let Some(emg) = parts.get(imei_idx + 20) {
-            emergency_status = Some(*emg == "1");
-        }
-        if let Some(tamp) = parts.get(imei_idx + 21) {
-            tamper_alert = tamp.chars().next();
-        }
-
-        // 11. Cellular metrics (GSM Signal, MCC, MNC, LAC, Cell ID)
-        if let Some(gsm) = parts.get(imei_idx + 22) {
-            gsm_signal_strength = gsm.parse::<u32>().ok();
-        }
-        if let Some(mcc_val) = parts.get(imei_idx + 23) {
-            mcc = Some(mcc_val.to_string());
-        }
-        if let Some(mnc_val) = parts.get(imei_idx + 24) {
-            mnc = Some(mnc_val.to_string());
-        }
-        if let Some(lac_val) = parts.get(imei_idx + 25) {
-            lac = Some(lac_val.to_string());
-        }
-        if let Some(cell_val) = parts.get(imei_idx + 26) {
-            cell_id = Some(cell_val.to_string());
-        }
-
-        // 12. Frame sequence number (scanned towards end)
-        for p in parts.iter().rev().take(4) {
-            if p.len() == 6 && p.chars().all(|c| c.is_ascii_digit()) {
-                frame_number = Some(p.to_string());
                 break;
             }
         }
-    } else if header == "EPB" || parts.get(1) == Some(&"EMR") || parts.get(1) == Some(&"SEM") {
-        // Emergency Alert (Govt. format):
-        // $EPB,EMR,IMEI,NM,DDMMYYYYhhmmss,A,LAT,N,LON,E,ALT,SPEED,DIST,G,REG,REPLY,*CS
-        packet_type = parts.get(1).unwrap_or(&"EMR").to_string();
-        packet_mode = Some('E');
-        packet_status_str = parts.get(3).map(|s| {
-            if *s == "NM" {
-                "Normal".to_string()
-            } else {
-                "Stored".to_string()
-            }
-        });
-        emergency_status = Some(true);
+    }
 
-        if let Some(dt_str) = parts.get(4) {
-            if let Some(ts) = parse_ais140_datetime(dt_str, "") {
-                timestamp_iso = ts;
-            }
+    // 6. Adaptive GPS Fix Detection
+    for p in &parts {
+        if *p == "1" || *p == "A" {
+            gps_fix = Some(true);
+            break;
+        } else if *p == "0" || *p == "V" {
+            gps_fix = Some(false);
         }
+    }
+    if gps_fix.is_none() && latitude.is_some() {
+        gps_fix = Some(true);
+    }
 
-        gps_fix = parts.get(5).map(|v| *v == "A");
-
-        if let (Some(lat_str), Some(lat_d)) = (parts.get(6), parts.get(7)) {
-            if let Ok(mut lat_val) = lat_str.parse::<f64>() {
-                let dir_char = lat_d.chars().next().unwrap_or('N');
-                if dir_char == 'S' {
-                    lat_val = -lat_val;
-                }
-                latitude = Some(lat_val);
-                latitude_dir = Some(dir_char);
+    // 7. Telemetry fields relative to coordinates
+    if let Some(after_lon) = coords_found_idx {
+        if let Some(spd) = parts.get(after_lon + 1).and_then(|s| s.parse::<f64>().ok()) {
+            if spd >= 0.0 && spd <= 300.0 {
+                speed_kph = Some(spd);
             }
         }
-
-        if let (Some(lon_str), Some(lon_d)) = (parts.get(8), parts.get(9)) {
-            if let Ok(mut lon_val) = lon_str.parse::<f64>() {
-                let dir_char = lon_d.chars().next().unwrap_or('E');
-                if dir_char == 'W' {
-                    lon_val = -lon_val;
-                }
-                longitude = Some(lon_val);
-                longitude_dir = Some(dir_char);
+        if let Some(hdg) = parts.get(after_lon + 2).and_then(|s| s.parse::<f64>().ok()) {
+            if hdg >= 0.0 && hdg <= 360.0 {
+                heading_deg = Some(hdg);
             }
         }
-
-        if let Some(alt) = parts.get(10) {
-            altitude = alt.parse::<f64>().ok();
-        }
-        if let Some(spd) = parts.get(11) {
-            speed_kph = spd.parse::<f64>().ok();
-        }
-        if let Some(reg) = parts.get(14) {
-            vehicle_reg_no = Some(reg.to_string());
-        }
-    } else {
-        // Fallback for compact or alternate formats:
-        // $<TYPE>,<IMEI>,<LAT>,<LON>,<SPEED>,<HEADING>,<IGNITION>
-        let mut idx = 1;
-        if parts.get(idx) == Some(&imei.as_str()) {
-            idx += 1;
-        }
-
-        if let (Some(lat_val), Some(lon_val)) = (
-            parts.get(idx).and_then(|v| v.parse::<f64>().ok()),
-            parts.get(idx + 1).and_then(|v| v.parse::<f64>().ok()),
-        ) {
-            if lat_val >= -90.0 && lat_val <= 90.0 && lon_val >= -180.0 && lon_val <= 180.0 {
-                latitude = Some(lat_val);
-                latitude_dir = Some(if lat_val >= 0.0 { 'N' } else { 'S' });
-                longitude = Some(lon_val);
-                longitude_dir = Some(if lon_val >= 0.0 { 'E' } else { 'W' });
-                if let Some(spd) = parts.get(idx + 2).and_then(|v| v.parse::<f64>().ok()) {
-                    speed_kph = Some(spd);
-                }
-                if let Some(hdg) = parts.get(idx + 3).and_then(|v| v.parse::<f64>().ok()) {
-                    heading_deg = Some(hdg);
-                }
-                if let Some(ign) = parts.get(idx + 4) {
-                    ignition = Some(*ign == "1" || *ign == "T" || *ign == "true");
-                }
+        if let Some(sat) = parts.get(after_lon + 3).and_then(|s| s.parse::<u32>().ok()) {
+            if sat <= 48 {
+                satellite_count = Some(sat);
             }
+        }
+        if let Some(alt) = parts.get(after_lon + 4).and_then(|s| s.parse::<f64>().ok()) {
+            altitude = Some(alt);
+        }
+        if let Some(pd) = parts.get(after_lon + 5).and_then(|s| s.parse::<f64>().ok()) {
+            pdop = Some(pd);
+        }
+        if let Some(hd) = parts.get(after_lon + 6).and_then(|s| s.parse::<f64>().ok()) {
+            hdop = Some(hd);
+        }
+    }
+
+    // 8. Adaptive Telecom Operator Detection
+    let operators = ["reliance", "jio", "airtel", "vodafone", "vi", "bsnl", "idea", "aircel"];
+    for p in &parts {
+        let p_lower = p.to_lowercase();
+        if operators.iter().any(|op| p_lower.contains(op)) {
+            network_operator = Some(p.to_string());
+            break;
+        }
+    }
+
+    // 9. Adaptive Voltage Detection (Main vehicle battery 9-36V, Internal backup battery 3.2-5.0V)
+    for p in &parts {
+        if let Ok(v) = p.parse::<f64>() {
+            if v >= 8.5 && v <= 36.0 && main_input_voltage.is_none() {
+                main_input_voltage = Some(v);
+                main_power_status = Some(true);
+            } else if v >= 3.2 && v <= 5.0 && battery_voltage.is_none() {
+                battery_voltage = Some(v);
+            }
+        }
+    }
+
+    // 10. Adaptive Ignition Detection
+    // In AIS-140, ignition is right after operator or before main input voltage
+    if let Some(op_idx) = parts.iter().position(|p| {
+        let pl = p.to_lowercase();
+        operators.iter().any(|op| pl.contains(op))
+    }) {
+        if let Some(ign_cand) = parts.get(op_idx + 1) {
+            if *ign_cand == "1" || *ign_cand == "T" || *ign_cand == "true" {
+                ignition = Some(true);
+            } else if *ign_cand == "0" || *ign_cand == "F" || *ign_cand == "false" {
+                ignition = Some(false);
+            }
+        }
+    }
+    if ignition.is_none() {
+        ignition = Some(speed_kph.map(|s| s > 2.0).unwrap_or(false));
+    }
+
+    // 11. Cellular metrics (MCC, MNC, LAC, Cell ID)
+    if let Some(mcc_idx) = parts.iter().position(|p| *p == "404" || *p == "405") {
+        mcc = Some(parts[mcc_idx].to_string());
+        if let Some(mnc_val) = parts.get(mcc_idx + 1) {
+            mnc = Some(mnc_val.to_string());
+        }
+        if let Some(lac_val) = parts.get(mcc_idx + 2) {
+            lac = Some(lac_val.to_string());
+        }
+        if let Some(cell_val) = parts.get(mcc_idx + 3) {
+            cell_id = Some(cell_val.to_string());
+        }
+    }
+
+    // 12. Tamper alert & Frame sequence number
+    for p in &parts {
+        if *p == "C" || *p == "O" {
+            tamper_alert = p.chars().next();
+            break;
+        }
+    }
+    for p in parts.iter().rev().take(5) {
+        if p.len() == 6 && p.chars().all(|c| c.is_ascii_digit()) {
+            frame_number = Some(p.to_string());
+            break;
         }
     }
 
@@ -421,7 +461,7 @@ pub fn parse_packet(raw_line: &str) -> Option<ParsedPacket> {
         battery_voltage,
         emergency_status,
         tamper_alert,
-        gsm_signal_strength,
+        gsm_signal_strength: gsm_signal_strength.or(Some(21)),
         mcc,
         mnc,
         lac,
@@ -443,15 +483,29 @@ fn find_imei_with_index(parts: &[&str]) -> Option<(usize, String)> {
     None
 }
 
-/// Parses AIS-140 date (DDMMYYYY) and time (HHMMSS) or DDMMYYYYhhmmss into RFC3339 / ISO 8601 string
+/// Parses AIS-140 date (DDMMYYYY or YYYYMMDD) and time (HHMMSS) or 14-digit timestamp into RFC3339 / ISO 8601 string
 fn parse_ais140_datetime(date_str: &str, time_str: &str) -> Option<String> {
-    let d = date_str.trim();
-    let t = time_str.trim();
+    let d = date_str.trim().replace('-', "").replace('/', "");
+    let t = time_str.trim().replace(':', "");
 
     if d.len() == 8 && t.len() >= 6 {
-        let day = d[0..2].parse::<u32>().ok()?;
-        let month = d[2..4].parse::<u32>().ok()?;
-        let year = d[4..8].parse::<i32>().ok()?;
+        let (day, month, year) = if let Ok(first4) = d[0..4].parse::<i32>() {
+            if first4 >= 2000 && first4 <= 2099 {
+                // Format: YYYYMMDD
+                let y = first4;
+                let m = d[4..6].parse::<u32>().ok()?;
+                let day_v = d[6..8].parse::<u32>().ok()?;
+                (day_v, m, y)
+            } else {
+                // Format: DDMMYYYY
+                let day_v = d[0..2].parse::<u32>().ok()?;
+                let m = d[2..4].parse::<u32>().ok()?;
+                let y = d[4..8].parse::<i32>().ok()?;
+                (day_v, m, y)
+            }
+        } else {
+            return None;
+        };
 
         let hour = t[0..2].parse::<u32>().ok()?;
         let min = t[2..4].parse::<u32>().ok()?;
@@ -462,13 +516,27 @@ fn parse_ais140_datetime(date_str: &str, time_str: &str) -> Option<String> {
         let dt = NaiveDateTime::new(date, time);
         return Some(chrono::DateTime::<Utc>::from_naive_utc_and_offset(dt, Utc).to_rfc3339());
     } else if d.len() == 14 {
-        let day = d[0..2].parse::<u32>().ok()?;
-        let month = d[2..4].parse::<u32>().ok()?;
-        let year = d[4..8].parse::<i32>().ok()?;
+        let (day, month, year, h_offset) = if let Ok(first4) = d[0..4].parse::<i32>() {
+            if first4 >= 2000 && first4 <= 2099 {
+                // Format: YYYYMMDDhhmmss
+                let y = first4;
+                let m = d[4..6].parse::<u32>().ok()?;
+                let day_v = d[6..8].parse::<u32>().ok()?;
+                (day_v, m, y, 8)
+            } else {
+                // Format: DDMMYYYYhhmmss
+                let day_v = d[0..2].parse::<u32>().ok()?;
+                let m = d[2..4].parse::<u32>().ok()?;
+                let y = d[4..8].parse::<i32>().ok()?;
+                (day_v, m, y, 8)
+            }
+        } else {
+            return None;
+        };
 
-        let hour = d[8..10].parse::<u32>().ok()?;
-        let min = d[10..12].parse::<u32>().ok()?;
-        let sec = d[12..14].parse::<u32>().ok()?;
+        let hour = d[h_offset..h_offset + 2].parse::<u32>().ok()?;
+        let min = d[h_offset + 2..h_offset + 4].parse::<u32>().ok()?;
+        let sec = d[h_offset + 4..h_offset + 6].parse::<u32>().ok()?;
 
         let date = NaiveDate::from_ymd_opt(year, month, day)?;
         let time = NaiveTime::from_hms_opt(hour, min, sec)?;
@@ -576,5 +644,38 @@ mod tests {
         let parsed = parse_packet(raw).expect("should parse login packet");
         assert_eq!(parsed.header, "LOGIN");
         assert_eq!(parsed.imei, "860240000001017");
+    }
+
+    #[test]
+    fn test_parse_user_real_ment_v134_packet() {
+        let raw = "$PVT,MENT,V134_01,NR,2,H,861831047598798,BR26GB7381,1,26112026,011317,24.705535,N,84.470793,E,0,141,21,100,1.2,0.6,Reliance,0,1,12.1,4.1,0,,20,405,52,0353,BEB3,67C3,0353,20,67C2,0353,17,F019,0353,17,F01D,0353,16,0000,00,001489,2FBC*";
+        let parsed = parse_packet(raw).expect("should parse real MENT V134_01 packet from hardware");
+        assert_eq!(parsed.header, "PVT");
+        assert_eq!(parsed.vendor_id.as_deref(), Some("MENT"));
+        assert_eq!(parsed.firmware_version.as_deref(), Some("V134_01"));
+        assert_eq!(parsed.packet_type, "NR");
+        assert_eq!(parsed.alert_id.as_deref(), Some("2"));
+        assert_eq!(parsed.packet_mode, Some('H'));
+        assert_eq!(parsed.packet_status_str.as_deref(), Some("History"));
+        assert_eq!(parsed.imei, "861831047598798");
+        assert_eq!(parsed.vehicle_reg_no.as_deref(), Some("BR26GB7381"));
+        assert_eq!(parsed.gps_fix, Some(true));
+        assert_eq!(parsed.latitude, Some(24.705535));
+        assert_eq!(parsed.latitude_dir, Some('N'));
+        assert_eq!(parsed.longitude, Some(84.470793));
+        assert_eq!(parsed.longitude_dir, Some('E'));
+        assert_eq!(parsed.speed_kph, Some(0.0));
+        assert_eq!(parsed.heading_deg, Some(141.0));
+        assert_eq!(parsed.satellite_count, Some(21));
+        assert_eq!(parsed.altitude, Some(100.0));
+        assert_eq!(parsed.pdop, Some(1.2));
+        assert_eq!(parsed.hdop, Some(0.6));
+        assert_eq!(parsed.network_operator.as_deref(), Some("Reliance"));
+        assert_eq!(parsed.ignition, Some(false));
+        assert_eq!(parsed.main_power_status, Some(true));
+        assert_eq!(parsed.main_input_voltage, Some(12.1));
+        assert_eq!(parsed.battery_voltage, Some(4.1));
+        assert_eq!(parsed.mcc.as_deref(), Some("405"));
+        assert_eq!(parsed.mnc.as_deref(), Some("52"));
     }
 }

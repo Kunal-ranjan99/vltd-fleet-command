@@ -159,68 +159,67 @@ async fn handle_connection(
 
                 accumulator.push_str(&incoming);
 
-                // Process complete frames separated by '\n', '\r', '#', ';', or '*'
-                while let Some(delimiter_idx) = accumulator.find(|c| c == '\n' || c == '\r' || c == '#' || c == ';' || c == '*') {
-                    let frame: String = accumulator.drain(..=delimiter_idx).collect();
-                    let trimmed = frame.trim().trim_matches('\r').trim_matches('\n');
+                // Greedily extract all complete frames using multi-vendor delimiter logic
+                while let Some(frame) = extract_next_frame(&mut accumulator) {
+                    let clean_line = try_hex_to_string(&frame);
+                    let trimmed = clean_line.trim();
                     if trimmed.is_empty() {
                         continue;
                     }
 
-                    let clean_line = try_hex_to_string(trimmed);
+                    // Ensure packet starts with '$' if it's an AIS-140 packet without leading symbol
+                    let packet_to_parse = if !trimmed.starts_with('$') && !trimmed.starts_with('*') && !trimmed.starts_with('@') {
+                        format!("${}", trimmed)
+                    } else {
+                        trimmed.to_string()
+                    };
 
-                    for raw_packet_segment in clean_line.split('$') {
-                        let seg_trimmed = raw_packet_segment.trim().trim_end_matches('#').trim_end_matches(';').trim();
-                        if seg_trimmed.is_empty() {
-                            continue;
-                        }
-                        let reconstituted = format!("${}", seg_trimmed);
+                    // 1. Try universal multi-company AIS-140 parse
+                    if let Some(parsed) = parse_packet(&packet_to_parse) {
+                        info!(
+                            "[AIS-140 ACCEPT] From {}: IMEI={}, Reg={:?}, Type={}, Lat={:?}, Lon={:?}, Speed={:?} km/h",
+                            remote_str,
+                            parsed.imei,
+                            parsed.vehicle_reg_no,
+                            parsed.packet_type,
+                            parsed.latitude,
+                            parsed.longitude,
+                            parsed.speed_kph
+                        );
 
-                        // 1. Try standard AIS-140 parse
-                        if let Some(parsed) = parse_packet(&reconstituted) {
-                            info!(
-                                "[AIS-140 ACCEPT] From {}: IMEI={}, Type={}, Fix={:?}, Lat={:?}, Lon={:?}, Speed={:?} km/h",
-                                remote_str,
-                                parsed.imei,
-                                parsed.packet_type,
-                                parsed.gps_fix,
-                                parsed.latitude,
-                                parsed.longitude,
-                                parsed.speed_kph
-                            );
+                        let _ = storage.store_packet(&parsed, &remote_str).await;
 
-                            let _ = storage.store_packet(&parsed, &remote_str).await;
-
-                            let ack = match parsed.packet_type.as_str() {
-                                "LOGIN" | "LGN" => b"$ACK,LOGIN_SUCCESS#\n".as_slice(),
-                                "EPB" => b"$ACK,EPB,RECEIVED#\n".as_slice(),
-                                "ALT" => b"$ACK,ALT,RECEIVED#\n".as_slice(),
-                                _ => b"$ACK,OK#\n".as_slice(),
-                            };
-                            let _ = writer.write_all(ack).await;
-                            info!("[TCP ACK SENT] To {}: {:?}", remote_str, std::str::from_utf8(ack).unwrap_or(""));
+                        // Choose ACK matching client protocol (if frame ended with *, send *, else #\n)
+                        let is_login = parsed.packet_type == "LOGIN" || parsed.packet_type == "LGN";
+                        let ack = if frame.ends_with('*') {
+                            if is_login { b"$ACK,LOGIN_SUCCESS*\r\n".as_slice() } else { b"$ACK,OK*\r\n".as_slice() }
                         } else {
-                            // 2. Lenient Staging fallback: scan for 14-16 digit IMEI or fallback to IP
-                            let found_imei = extract_any_imei(&reconstituted)
-                                .or_else(|| Some(format!("IP_{}", remote_addr.ip()).replace('.', "_")));
-                            storage.record_raw_unparsed(&reconstituted, &remote_str, found_imei.clone()).await;
+                            if is_login { b"$ACK,LOGIN_SUCCESS#\n".as_slice() } else { b"$ACK,OK#\n".as_slice() }
+                        };
 
-                            // Always return ACK so real tracker does not abort or sleep
-                            let ack = if reconstituted.contains("LOGIN") || reconstituted.contains("LGN") {
-                                b"$ACK,LOGIN_SUCCESS#\n".as_slice()
-                            } else {
-                                b"$ACK,OK#\n".as_slice()
-                            };
-                            let _ = writer.write_all(ack).await;
+                        let _ = writer.write_all(ack).await;
+                        info!("[TCP ACK SENT] To {}: {:?}", remote_str, std::str::from_utf8(ack).unwrap_or(""));
+                    } else {
+                        // 2. Hardware Staging fallback: scan for 14-16 digit IMEI or fallback to IP
+                        let found_imei = extract_any_imei(&packet_to_parse)
+                            .or_else(|| Some(format!("IP_{}", remote_addr.ip()).replace('.', "_")));
+                        storage.record_raw_unparsed(&packet_to_parse, &remote_str, found_imei.clone()).await;
 
-                            info!(
-                                "[STAGING ADMIT] Non-standard frame from {}: IMEI={:?}, Raw={}. Sent ACK {:?}",
-                                remote_str,
-                                found_imei,
-                                reconstituted,
-                                std::str::from_utf8(ack).unwrap_or("")
-                            );
-                        }
+                        // Always return ACK so real tracker does not abort or sleep
+                        let ack = if frame.ends_with('*') {
+                            b"$ACK,OK*\r\n".as_slice()
+                        } else {
+                            b"$ACK,OK#\n".as_slice()
+                        };
+                        let _ = writer.write_all(ack).await;
+
+                        info!(
+                            "[STAGING ADMIT] Non-standard frame from {}: IMEI={:?}, Raw={}. Sent ACK {:?}",
+                            remote_str,
+                            found_imei,
+                            packet_to_parse,
+                            std::str::from_utf8(ack).unwrap_or("")
+                        );
                     }
                 }
             }
@@ -244,4 +243,88 @@ async fn handle_connection(
     debug!("Cleanly released TCP socket for remote device {}", remote_str);
 
     Ok(())
+}
+
+/// Eager, multi-vendor frame extractor that extracts packets across varying delimiters:
+/// '\n', '\r', '#', ';', terminal '*', or next packet start boundary '$'.
+fn extract_next_frame(accumulator: &mut String) -> Option<String> {
+    // 1. Strip leading non-packet noise (anything before '$', '*', or '@')
+    if let Some(start_idx) = accumulator.find(|c| c == '$' || c == '*' || c == '@') {
+        if start_idx > 0 {
+            accumulator.drain(..start_idx);
+        }
+    }
+
+    if accumulator.trim().is_empty() {
+        accumulator.clear();
+        return None;
+    }
+
+    // 2. Case A: Standard newline terminators '\n' or '\r'
+    if let Some(nl_idx) = accumulator.find(|c| c == '\n' || c == '\r') {
+        let frame: String = accumulator.drain(..=nl_idx).collect();
+        let trimmed = frame.trim().trim_matches('\r').trim_matches('\n').trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_string());
+        }
+        return extract_next_frame(accumulator);
+    }
+
+    // 3. Case B: Explicit packet terminators '#' or ';'
+    if let Some(term_idx) = accumulator.find(|c| c == '#' || c == ';') {
+        let frame: String = accumulator.drain(..=term_idx).collect();
+        let trimmed = frame.trim().trim_end_matches('#').trim_end_matches(';').trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_string());
+        }
+        return extract_next_frame(accumulator);
+    }
+
+    // 4. Case C: Terminal '*' delimiter (e.g. MENT V134_01: "...2FBC*")
+    if let Some(star_idx) = accumulator.find('*') {
+        let is_at_end = star_idx + 1 >= accumulator.len();
+        let next_char = accumulator.chars().nth(star_idx + 1);
+        if is_at_end
+            || next_char == Some('$')
+            || next_char == Some('*')
+            || next_char == Some('@')
+            || next_char == Some('\r')
+            || next_char == Some('\n')
+            || next_char == Some(' ')
+        {
+            let frame: String = accumulator.drain(..=star_idx).collect();
+            let trimmed = frame.trim().trim_end_matches('*').trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+            return extract_next_frame(accumulator);
+        }
+    }
+
+    // 5. Case D: Next packet boundary '$' (when multiple '$' packets arrive without intermediate delimiters)
+    if accumulator.starts_with('$') {
+        if let Some(next_dollar) = accumulator[1..].find('$') {
+            let frame: String = accumulator.drain(..=next_dollar).collect();
+            let trimmed = frame.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+            return extract_next_frame(accumulator);
+        }
+    }
+
+    // 6. Case E: Un-delimited packet safety valve
+    // If accumulator contains 10+ commas, has an IMEI, and is over 150 chars:
+    if accumulator.len() >= 150 && accumulator.chars().filter(|&c| c == ',').count() >= 10 {
+        if crate::parser::extract_any_imei(accumulator).is_some() {
+            let frame = accumulator.clone();
+            accumulator.clear();
+            let trimmed = frame.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+
+    None
 }
