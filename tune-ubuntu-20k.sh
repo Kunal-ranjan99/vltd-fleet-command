@@ -299,6 +299,13 @@ fi
 echo -e "${BLUE}[6/6] Applying Changes to FleetCommand Containers...${NC}"
 
 if [ -f "docker-compose.prod.yml" ]; then
+    if [ -f .env ]; then
+        EBS_DIR=$(grep -E '^INFLUXDB_DATA_DIR=' .env | cut -d '=' -f2 | tr -d '"' | tr -d "'" || true)
+        if [ -n "$EBS_DIR" ] && [ -d "$EBS_DIR" ]; then
+            chown -R 1000:1000 "$EBS_DIR" || true
+            chmod -R 775 "$EBS_DIR" || true
+        fi
+    fi
     echo ">> Rebuilding & launching tuned production containers..."
     docker compose -f docker-compose.prod.yml up -d --build
     

@@ -40,10 +40,17 @@ echo ">> Rebuilding modified containers and applying updates..."
 # Ensure EBS mount permissions if configured
 if [ -f .env ]; then
     EBS_DIR=$(grep -E '^INFLUXDB_DATA_DIR=' .env | cut -d '=' -f2 | tr -d '"' | tr -d "'" || true)
-    if [ -n "$EBS_DIR" ] && [ -d "$EBS_DIR" ]; then
-        echo ">> Verifying InfluxDB ownership (1000:1000) on EBS volume ($EBS_DIR)..."
-        chown -R 1000:1000 "$EBS_DIR" || true
-        chmod -R 775 "$EBS_DIR" || true
+    if [ -n "$EBS_DIR" ]; then
+        mkdir -p "$EBS_DIR"
+        # Attempt to mount from fstab if defined but currently unmounted
+        if ! grep -qs "$EBS_DIR" /proc/mounts; then
+            mount "$EBS_DIR" 2>/dev/null || true
+        fi
+        if [ -d "$EBS_DIR" ]; then
+            echo ">> Verifying InfluxDB ownership (1000:1000) on storage volume ($EBS_DIR)..."
+            chown -R 1000:1000 "$EBS_DIR" || true
+            chmod -R 775 "$EBS_DIR" || true
+        fi
     fi
 fi
 

@@ -132,30 +132,30 @@ docker exec -t vltd-postgres pg_dump -U postgres vltd_fleet > backup_$(date +%F)
 
 ---
 
-## 💾 7. Mounting InfluxDB 2.7 on Dedicated AWS EBS Volume
+## 💾 7. InfluxDB 2.7 Automated AWS EBS Volume Storage
 
-To decouple heavy GPS telemetry write IOPS from your root volume:
-1. **Create & Attach gp3 EBS Volume** in AWS Console (same AZ as EC2 instance, attached as `/dev/sdf`).
-2. **Format & Mount on Ubuntu:**
+To decouple heavy GPS telemetry write IOPS (20k+ devices) from your root volume:
+* **Automated via `install.sh`**: When you attach an EBS volume in AWS Console (e.g. `/dev/sdf` or `/dev/nvme1n1`), simply run `sudo bash install.sh`. The installer **automatically**:
+  1. Detects the attached secondary EBS block device.
+  2. Formats it with `ext4` (if unformatted) while safely preserving data if already formatted.
+  3. Mounts it to `/mnt/influxdb`.
+  4. Registers it in `/etc/fstab` with `nofail` so it persists across EC2 reboots.
+  5. Sets UID/GID `1000:1000` ownership required by InfluxDB.
+  6. Configures `INFLUXDB_DATA_DIR=/mnt/influxdb` in `.env`.
+
+* **Manual Setup (If mounting custom directory)**:
    ```bash
    lsblk
    sudo mkfs -t ext4 /dev/nvme1n1
-   sudo mkdir -p /mnt/influxdb-data
-   sudo mount /dev/nvme1n1 /mnt/influxdb-data
+   sudo mkdir -p /mnt/influxdb
+   sudo mount /dev/nvme1n1 /mnt/influxdb
    BLK_UUID=$(sudo blkid -s UUID -o value /dev/nvme1n1)
-   echo "UUID=${BLK_UUID} /mnt/influxdb-data ext4 defaults,nofail 0 2" | sudo tee -a /etc/fstab
-   sudo chown -R 1000:1000 /mnt/influxdb-data
-   sudo chmod -R 775 /mnt/influxdb-data
-   ```
-3. **Configure `.env`**:
-   ```bash
-   echo "INFLUXDB_DATA_DIR=/mnt/influxdb-data" >> .env
-   ```
-4. **Restart InfluxDB:**
-   ```bash
+   echo "UUID=${BLK_UUID} /mnt/influxdb ext4 defaults,nofail 0 2" | sudo tee -a /etc/fstab
+   sudo chown -R 1000:1000 /mnt/influxdb
+   sudo chmod -R 775 /mnt/influxdb
+   echo "INFLUXDB_DATA_DIR=/mnt/influxdb" >> .env
    docker compose -f docker-compose.prod.yml up -d influxdb vltd-gateway
    ```
-*(Detailed walkthrough available in [UBUNTU_DEPLOYMENT_GUIDE.md](docs/UBUNTU_DEPLOYMENT_GUIDE.md)).*
 
 ---
 
