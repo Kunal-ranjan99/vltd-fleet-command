@@ -104,7 +104,7 @@ services:
       - INFLUXDB_ORG=${INFLUX_ORG:-vltd_org}
       - INFLUXDB_BUCKET=${INFLUX_BUCKET:-vltd_telemetry}
       - IDLE_TIMEOUT_SECS=90
-      - RUST_LOG=vltd_gateway=warn,tower_http=warn
+      - RUST_LOG=vltd_gateway=info,tower_http=warn
     sysctls:
       - net.core.somaxconn=65535
     ulimits:

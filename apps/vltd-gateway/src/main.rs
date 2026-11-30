@@ -20,11 +20,11 @@ const DEFAULT_IDLE_TIMEOUT_SECS: u64 = 90;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    // Initialize structured logging (defaulting to warn to preserve server disk space)
+    // Initialize structured logging (defaulting to info so connections and frames are visible)
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "vltd_gateway=warn,tower_http=warn".into()),
+                .unwrap_or_else(|_| "vltd_gateway=info,tower_http=warn".into()),
         )
         .with(tracing_subscriber::fmt::layer())
         .init();
@@ -92,10 +92,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     loop {
         match tcp_listener.accept().await {
             Ok((socket, remote_addr)) => {
+                let current_conns = storage.active_connections.load(std::sync::atomic::Ordering::Relaxed) + 1;
+                info!("[TCP CONNECT] Remote device connected: {} (Total active: {})", remote_addr, current_conns);
                 let storage_clone = storage.clone();
                 tokio::spawn(async move {
                     if let Err(e) = handle_connection(socket, storage_clone, idle_duration, remote_addr).await {
-                        debug!("Connection from {} closed: {}", remote_addr, e);
+                        info!("[TCP CLOSED] Connection from {} ended: {}", remote_addr, e);
                     }
                 });
             }
@@ -133,10 +135,19 @@ async fn handle_connection(
         match read_result {
             Ok(Ok(0)) => {
                 // EOF / Client disconnected cleanly
-                debug!("Client {} closed connection (EOF)", remote_str);
+                if !accumulator.trim().is_empty() {
+                    let leftover = accumulator.trim().to_string();
+                    let found_imei = extract_any_imei(&leftover)
+                        .or_else(|| Some(format!("IP_{}", remote_addr.ip()).replace('.', "_")));
+                    storage.record_raw_unparsed(&leftover, &remote_str, found_imei).await;
+                }
+                info!("[TCP DISCONNECT] Client {} closed socket (EOF)", remote_str);
                 break;
             }
             Ok(Ok(bytes_read)) => {
+                let incoming = String::from_utf8_lossy(&chunk_buf[..bytes_read]);
+                info!("[TCP INCOMING] Received {} bytes from {}: {:?}", bytes_read, remote_str, incoming.trim());
+
                 if accumulator.len() + bytes_read > MAX_ACCUMULATOR_BYTES {
                     warn!(
                         "Client {} exceeded buffer limit ({} bytes). Clearing buffer to protect server memory.",
@@ -146,13 +157,10 @@ async fn handle_connection(
                     accumulator.clear();
                 }
 
-                let incoming = String::from_utf8_lossy(&chunk_buf[..bytes_read]);
                 accumulator.push_str(&incoming);
 
-                // Process complete frames separated by '\n', '#', or ';'
-                // This ensures devices that terminate frames with '#' without '\n' do not hang!
-                while let Some(delimiter_idx) = accumulator.find(|c| c == '\n' || c == '#' || c == ';') {
-                    // Extract frame up to and including delimiter
+                // Process complete frames separated by '\n', '\r', '#', or ';'
+                while let Some(delimiter_idx) = accumulator.find(|c| c == '\n' || c == '\r' || c == '#' || c == ';') {
                     let frame: String = accumulator.drain(..=delimiter_idx).collect();
                     let trimmed = frame.trim().trim_matches('\r').trim_matches('\n');
                     if trimmed.is_empty() {
@@ -161,7 +169,6 @@ async fn handle_connection(
 
                     let clean_line = try_hex_to_string(trimmed);
 
-                    // Multi-packet frame accumulator support (if devices send multiple '$' packets in one line)
                     for raw_packet_segment in clean_line.split('$') {
                         let seg_trimmed = raw_packet_segment.trim().trim_end_matches('#').trim_end_matches(';').trim();
                         if seg_trimmed.is_empty() {
@@ -171,16 +178,19 @@ async fn handle_connection(
 
                         // 1. Try standard AIS-140 parse
                         if let Some(parsed) = parse_packet(&reconstituted) {
-                            debug!(
-                                imei = %parsed.imei,
-                                packet_type = %parsed.packet_type,
-                                "Accepted AIS-140 packet"
+                            info!(
+                                "[AIS-140 ACCEPT] From {}: IMEI={}, Type={}, Fix={:?}, Lat={:?}, Lon={:?}, Speed={:?} km/h",
+                                remote_str,
+                                parsed.imei,
+                                parsed.packet_type,
+                                parsed.gps_fix,
+                                parsed.latitude,
+                                parsed.longitude,
+                                parsed.speed_kph
                             );
 
-                            // Persist packet-wise in Redis & stream to InfluxDB
                             let _ = storage.store_packet(&parsed, &remote_str).await;
 
-                            // Send appropriate ACK response back to tracker
                             let ack = match parsed.packet_type.as_str() {
                                 "LOGIN" | "LGN" => b"$ACK,LOGIN_SUCCESS#\n".as_slice(),
                                 "EPB" => b"$ACK,EPB,RECEIVED#\n".as_slice(),
@@ -188,12 +198,14 @@ async fn handle_connection(
                                 _ => b"$ACK,OK#\n".as_slice(),
                             };
                             let _ = writer.write_all(ack).await;
+                            info!("[TCP ACK SENT] To {}: {:?}", remote_str, std::str::from_utf8(ack).unwrap_or(""));
                         } else {
-                            // 2. Lenient Staging fallback: scan raw text for 14-16 digit IMEI
-                            let found_imei = extract_any_imei(&reconstituted);
+                            // 2. Lenient Staging fallback: scan for 14-16 digit IMEI or fallback to IP
+                            let found_imei = extract_any_imei(&reconstituted)
+                                .or_else(|| Some(format!("IP_{}", remote_addr.ip()).replace('.', "_")));
                             storage.record_raw_unparsed(&reconstituted, &remote_str, found_imei.clone()).await;
 
-                            // CRITICAL: Always return ACK to hardware so it does NOT abort/disconnect
+                            // Always return ACK so real tracker does not abort or sleep
                             let ack = if reconstituted.contains("LOGIN") || reconstituted.contains("LGN") {
                                 b"$ACK,LOGIN_SUCCESS#\n".as_slice()
                             } else {
@@ -201,10 +213,12 @@ async fn handle_connection(
                             };
                             let _ = writer.write_all(ack).await;
 
-                            debug!(
-                                imei = ?found_imei,
-                                raw = %reconstituted,
-                                "Non-standard frame admitted to Hardware Staging Queue with ACK"
+                            info!(
+                                "[STAGING ADMIT] Non-standard frame from {}: IMEI={:?}, Raw={}. Sent ACK {:?}",
+                                remote_str,
+                                found_imei,
+                                reconstituted,
+                                std::str::from_utf8(ack).unwrap_or("")
                             );
                         }
                     }
@@ -213,10 +227,11 @@ async fn handle_connection(
             Ok(Err(e)) => {
                 let _ = writer.flush().await;
                 let _ = writer.shutdown().await;
+                info!("[TCP READ ERROR] From {}: {}", remote_str, e);
                 return Err(Box::new(e));
             }
             Err(_) => {
-                debug!("Device connection timed out after {}s of inactivity", idle_timeout.as_secs());
+                info!("[TCP TIMEOUT] Device {} timed out after {}s of inactivity", remote_str, idle_timeout.as_secs());
                 let _ = writer.write_all(b"$ERROR,TIMEOUT#\n").await;
                 break;
             }
