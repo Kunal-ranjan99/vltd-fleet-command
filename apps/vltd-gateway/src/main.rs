@@ -159,8 +159,8 @@ async fn handle_connection(
 
                 accumulator.push_str(&incoming);
 
-                // Process complete frames separated by '\n', '\r', '#', or ';'
-                while let Some(delimiter_idx) = accumulator.find(|c| c == '\n' || c == '\r' || c == '#' || c == ';') {
+                // Process complete frames separated by '\n', '\r', '#', ';', or '*'
+                while let Some(delimiter_idx) = accumulator.find(|c| c == '\n' || c == '\r' || c == '#' || c == ';' || c == '*') {
                     let frame: String = accumulator.drain(..=delimiter_idx).collect();
                     let trimmed = frame.trim().trim_matches('\r').trim_matches('\n');
                     if trimmed.is_empty() {

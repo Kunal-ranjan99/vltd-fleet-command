@@ -83,12 +83,13 @@ pub fn parse_packet(raw_line: &str) -> Option<ParsedPacket> {
         return None;
     }
 
-    // Strip leading '$' or '$$' and trailing '#', '\r', '\n'
+    // Strip leading '$' or '$$' and trailing '#', '\r', '\n', '*'
     let mut content = trimmed
         .trim_start_matches('$')
         .trim_end_matches('#')
         .trim_end_matches('\r')
-        .trim_end_matches('\n');
+        .trim_end_matches('\n')
+        .trim_end_matches('*');
 
     // Handle "$,PVT,..." where a comma follows the initial '$'
     if content.starts_with(',') {
