@@ -3,13 +3,13 @@ mod parser;
 mod storage;
 
 use api::create_router;
-use parser::{parse_packet, try_hex_to_string};
+use parser::{extract_any_imei, parse_packet, try_hex_to_string};
 use storage::{ConnectionGuard, StorageManager};
 use std::env;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tracing::{debug, error, info, warn};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -119,18 +119,16 @@ async fn handle_connection(
     let _ = socket.set_nodelay(true);
 
     let remote_str = remote_addr.to_string();
-    let (reader, mut writer) = socket.split();
-    let mut buf_reader = BufReader::new(reader);
-    let mut line_buf = String::new();
+    let (mut reader, mut writer) = socket.split();
+    let mut chunk_buf = [0u8; 2048];
+    let mut accumulator = String::new();
 
-    // Max 4KB per frame to prevent memory exhaustion / OOM from rogue or corrupted byte streams
-    const MAX_FRAME_BYTES: usize = 4096;
+    // Max 16KB accumulator to prevent memory exhaustion from rogue byte streams
+    const MAX_ACCUMULATOR_BYTES: usize = 16384;
 
     loop {
-        line_buf.clear();
-
         // 90s idle timeout protection
-        let read_result = tokio::time::timeout(idle_timeout, buf_reader.read_line(&mut line_buf)).await;
+        let read_result = tokio::time::timeout(idle_timeout, reader.read(&mut chunk_buf)).await;
 
         match read_result {
             Ok(Ok(0)) => {
@@ -138,49 +136,77 @@ async fn handle_connection(
                 debug!("Client {} closed connection (EOF)", remote_str);
                 break;
             }
-            Ok(Ok(_bytes_read)) => {
-                // Protect server RAM against unbounded streams
-                if line_buf.len() > MAX_FRAME_BYTES {
+            Ok(Ok(bytes_read)) => {
+                if accumulator.len() + bytes_read > MAX_ACCUMULATOR_BYTES {
                     warn!(
-                        "Client {} sent oversized frame ({} bytes). Terminating connection to protect server memory.",
+                        "Client {} exceeded buffer limit ({} bytes). Clearing buffer to protect server memory.",
                         remote_str,
-                        line_buf.len()
+                        accumulator.len()
                     );
-                    let _ = writer.write_all(b"$ERROR,OVERSIZED_FRAME#\n").await;
-                    break;
+                    accumulator.clear();
                 }
 
-                let clean_line = try_hex_to_string(&line_buf);
+                let incoming = String::from_utf8_lossy(&chunk_buf[..bytes_read]);
+                accumulator.push_str(&incoming);
 
-                // Multi-packet frame accumulator support (if devices send multiple '$' packets in one line)
-                for raw_packet_segment in clean_line.split('$') {
-                    if raw_packet_segment.trim().is_empty() {
+                // Process complete frames separated by '\n', '#', or ';'
+                // This ensures devices that terminate frames with '#' without '\n' do not hang!
+                while let Some(delimiter_idx) = accumulator.find(|c| c == '\n' || c == '#' || c == ';') {
+                    // Extract frame up to and including delimiter
+                    let frame: String = accumulator.drain(..=delimiter_idx).collect();
+                    let trimmed = frame.trim().trim_matches('\r').trim_matches('\n');
+                    if trimmed.is_empty() {
                         continue;
                     }
-                    let reconstituted = format!("${}", raw_packet_segment.trim());
 
-                    if let Some(parsed) = parse_packet(&reconstituted) {
-                        debug!(
-                            imei = %parsed.imei,
-                            packet_type = %parsed.packet_type,
-                            "Accepted AIS-140 packet"
-                        );
+                    let clean_line = try_hex_to_string(trimmed);
 
-                        // Persist packet-wise in Redis & stream to InfluxDB & record in 10-packet rolling stream
-                        let _ = storage.store_packet(&parsed, &remote_str).await;
+                    // Multi-packet frame accumulator support (if devices send multiple '$' packets in one line)
+                    for raw_packet_segment in clean_line.split('$') {
+                        let seg_trimmed = raw_packet_segment.trim().trim_end_matches('#').trim_end_matches(';').trim();
+                        if seg_trimmed.is_empty() {
+                            continue;
+                        }
+                        let reconstituted = format!("${}", seg_trimmed);
 
-                        // Send appropriate ACK response back to tracker
-                        let ack = match parsed.packet_type.as_str() {
-                            "LOGIN" | "LGN" => b"$ACK,LOGIN_SUCCESS#\n".as_slice(),
-                            "EPB" => b"$ACK,EPB,RECEIVED#\n".as_slice(),
-                            "ALT" => b"$ACK,ALT,RECEIVED#\n".as_slice(),
-                            _ => b"$ACK,OK#\n".as_slice(),
-                        };
-                        let _ = writer.write_all(ack).await;
-                    } else {
-                        // Capture unrecognized frames so technicians can inspect connection attempts
-                        storage.record_raw_unparsed(&reconstituted, &remote_str).await;
-                        debug!(raw = %reconstituted, "Unrecognized packet format captured as raw");
+                        // 1. Try standard AIS-140 parse
+                        if let Some(parsed) = parse_packet(&reconstituted) {
+                            debug!(
+                                imei = %parsed.imei,
+                                packet_type = %parsed.packet_type,
+                                "Accepted AIS-140 packet"
+                            );
+
+                            // Persist packet-wise in Redis & stream to InfluxDB
+                            let _ = storage.store_packet(&parsed, &remote_str).await;
+
+                            // Send appropriate ACK response back to tracker
+                            let ack = match parsed.packet_type.as_str() {
+                                "LOGIN" | "LGN" => b"$ACK,LOGIN_SUCCESS#\n".as_slice(),
+                                "EPB" => b"$ACK,EPB,RECEIVED#\n".as_slice(),
+                                "ALT" => b"$ACK,ALT,RECEIVED#\n".as_slice(),
+                                _ => b"$ACK,OK#\n".as_slice(),
+                            };
+                            let _ = writer.write_all(ack).await;
+                        } else {
+                            // 2. Lenient Staging fallback: scan raw text for 14-16 digit IMEI
+                            let found_imei = extract_any_imei(&reconstituted);
+                            storage.record_raw_unparsed(&reconstituted, &remote_str, found_imei.clone()).await;
+
+                            // CRITICAL: Always return ACK to hardware so it does NOT abort/disconnect
+                            let ack = if reconstituted.contains("LOGIN") || reconstituted.contains("LGN") {
+                                b"$ACK,LOGIN_SUCCESS#\n".as_slice()
+                            } else {
+                                b"$ACK,OK#\n".as_slice()
+                            };
+                            let _ = writer.write_all(ack).await;
+
+                            debug!(
+                                imei = ?found_imei,
+                                raw = %reconstituted,
+                                "Non-standard frame admitted to Hardware Staging Queue with ACK"
+                            );
+                        }
                     }
                 }
             }

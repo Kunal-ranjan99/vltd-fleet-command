@@ -93,6 +93,13 @@ export class TelemetryController {
     return this.telemetryService.getUnlistedDevices();
   }
 
+  // Dismiss / Reject an unlisted device from hardware staging queue
+  @Public()
+  @Delete('unlisted-devices/:imei')
+  dismissUnlistedDevice(@Param('imei') imei: string) {
+    return this.telemetryService.dismissUnlistedDevice(imei);
+  }
+
   // Benchmark endpoint
   @Get('benchmark-10k')
   get10kBenchmark() {

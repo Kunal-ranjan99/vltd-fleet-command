@@ -396,6 +396,22 @@ export class TelemetryService {
     }
   }
 
+  // 1c. Dismiss / Reject Unlisted Device from Hardware Staging Queue
+  async dismissUnlistedDevice(imei: string) {
+    if (!this.redisService.client) {
+      return { success: false, message: 'Redis client not connected' };
+    }
+    const cleanImei = imei.trim();
+    const pipeline = this.redisService.client.pipeline();
+    pipeline.srem('devices:active', cleanImei);
+    pipeline.del(`packet:latest:${cleanImei}`);
+    pipeline.del(`telemetry:latest:${cleanImei}`);
+    pipeline.del(`device:${cleanImei}:last_seen`);
+    pipeline.del(`device:${cleanImei}:packet_types`);
+    await pipeline.exec();
+    return { success: true, imei: cleanImei, message: 'Device successfully dismissed from hardware staging queue' };
+  }
+
   // 2. Fetch Historical Track Breadcrumbs for a single device
   async getDeviceTrackHistory(deviceId: string, startTime?: string, endTime?: string, user?: any) {
     const device = await this.prisma.device.findFirst({

@@ -213,13 +213,24 @@ import { isValidImei } from '@vltd/shared';
                   Ping: {{ formatTime(device.lastSeen) }}
                 </span>
 
-                <!-- 1-Click Onboard CTA -->
-                <button
-                  (click)="onboardDevice(device.imei)"
-                  class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all flex items-center gap-1.5 font-sans"
-                >
-                  <span>⚡</span> Onboard & Whitelist
-                </button>
+                <div class="flex items-center gap-1.5">
+                  <!-- Reject Button -->
+                  <button
+                    (click)="rejectDevice(device.imei)"
+                    class="px-2.5 py-1.5 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 dark:bg-slate-800 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:border-rose-300 dark:hover:border-rose-800 rounded-lg text-xs font-medium transition-all flex items-center gap-1"
+                    title="Dismiss/Reject device from staging queue"
+                  >
+                    <span>✕</span> Reject
+                  </button>
+
+                  <!-- 1-Click Onboard CTA -->
+                  <button
+                    (click)="onboardDevice(device.imei)"
+                    class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all flex items-center gap-1.5 font-sans"
+                  >
+                    <span>⚡</span> Onboard & Whitelist
+                  </button>
+                </div>
               </div>
             </div>
           }
@@ -300,6 +311,21 @@ export class UnlistedDevicesComponent implements OnInit, OnDestroy {
 
   onboardDevice(imei: string) {
     this.router.navigate(['/whitelisting'], { queryParams: { imei } });
+  }
+
+  rejectDevice(imei: string) {
+    if (!confirm(`Are you sure you want to reject and dismiss device IMEI ${imei} from staging?`)) {
+      return;
+    }
+    this.api.delete<any>(`telemetry/unlisted-devices/${imei}`).subscribe({
+      next: () => {
+        this.toast.info(`Device ${imei} rejected and removed from staging queue`);
+        this.unlistedDevices.update((list) => list.filter((d) => d.imei !== imei));
+      },
+      error: () => {
+        this.toast.error(`Failed to reject device ${imei}`);
+      },
+    });
   }
 
   injectTestDevice() {

@@ -120,14 +120,15 @@ impl StorageManager {
         }
     }
 
-    /// Records an unrecognized or raw TCP packet so technicians can inspect connection attempts
-    pub async fn record_raw_unparsed(&self, raw: &str, remote_addr: &str) {
+    /// Records an unrecognized or raw TCP packet into rolling stream and staging queue
+    pub async fn record_raw_unparsed(&self, raw: &str, remote_addr: &str, found_imei: Option<String>) {
         let now_millis = chrono::Utc::now().timestamp_millis();
+        let imei_str = found_imei.clone().unwrap_or_else(|| "UNKNOWN".to_string());
         let record = TcpPacketRecord {
             id: format!("pkt_{}", now_millis),
             timestamp: chrono::Utc::now().to_rfc3339(),
             remote_addr: remote_addr.to_string(),
-            imei: "UNKNOWN".to_string(),
+            imei: imei_str.clone(),
             vehicle_reg_no: None,
             header: "RAW".to_string(),
             packet_type: "RAW".to_string(),
@@ -158,9 +159,23 @@ impl StorageManager {
             cell_id: None,
             frame_number: None,
             packet_status_str: None,
-            valid: false,
+            valid: found_imei.is_some(),
         };
         self.record_recent_packet(&record).await;
+
+        // If an IMEI was found, register into Staging Queue in Redis
+        if let Some(ref imei) = found_imei {
+            if let Ok(mut con) = self.get_redis_conn().await {
+                let latest_key = format!("packet:latest:{}", imei);
+                let _: Result<(), _> = con.set(&latest_key, raw).await;
+                let _: Result<(), _> = con.sadd("devices:active", imei).await;
+                let last_seen_key = format!("device:{}:last_seen", imei);
+                let _: Result<(), _> = con.set(&last_seen_key, &chrono::Utc::now().to_rfc3339()).await;
+                let packet_types_key = format!("device:{}:packet_types", imei);
+                let _: Result<(), _> = con.sadd(&packet_types_key, "RAW").await;
+                let _: Result<(), _> = con.publish("vltd:packet:stream", raw).await;
+            }
+        }
     }
 
     /// Process and store incoming packet packet-wise in Redis & stream to InfluxDB

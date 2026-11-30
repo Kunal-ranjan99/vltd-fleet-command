@@ -55,16 +55,35 @@ pub fn try_hex_to_string(input: &str) -> String {
     trimmed.to_string()
 }
 
+/// Extracts any 14-16 digit sequence from any raw text (useful for arbitrary or vendor-proprietary packets)
+pub fn extract_any_imei(raw: &str) -> Option<String> {
+    let mut digits = String::new();
+    for ch in raw.chars() {
+        if ch.is_ascii_digit() {
+            digits.push(ch);
+        } else {
+            if digits.len() >= 14 && digits.len() <= 16 {
+                return Some(digits);
+            }
+            digits.clear();
+        }
+    }
+    if digits.len() >= 14 && digits.len() <= 16 {
+        return Some(digits);
+    }
+    None
+}
+
 /// Robust packet parser adhering to the official AIS-140 / VLTD Excel Specification:
 /// Handles Standard Data Packets ($PVT/NR/BD/etc.), Emergency Alerts ($EPB), Device Login, and Health Packets.
 pub fn parse_packet(raw_line: &str) -> Option<ParsedPacket> {
     let clean = try_hex_to_string(raw_line);
     let trimmed = clean.trim();
-    if !trimmed.starts_with('$') {
+    if trimmed.is_empty() {
         return None;
     }
 
-    // Strip leading '$' and trailing '#', '\r', '\n'
+    // Strip leading '$' or '$$' and trailing '#', '\r', '\n'
     let mut content = trimmed
         .trim_start_matches('$')
         .trim_end_matches('#')

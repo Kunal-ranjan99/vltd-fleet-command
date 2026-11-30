@@ -384,7 +384,8 @@ async fn inject_packet_handler(
         }))
         .into_response()
     } else {
-        storage.record_raw_unparsed(&payload.raw, &remote).await;
+        let found_imei = crate::parser::extract_any_imei(&payload.raw);
+        storage.record_raw_unparsed(&payload.raw, &remote, found_imei).await;
         Json(serde_json::json!({
             "status": "recorded_raw",
             "message": "Packet not standard AIS-140, recorded as raw frame",
