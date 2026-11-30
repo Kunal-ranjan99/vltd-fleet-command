@@ -363,34 +363,18 @@ pub fn parse_packet(raw_line: &str) -> Option<ParsedPacket> {
         }
     }
 
-    // 8. Adaptive Telecom Operator Detection
+    // 8. Adaptive Telecom Operator, Ignition & Voltages Detection
     let operators = ["reliance", "jio", "airtel", "vodafone", "vi", "bsnl", "idea", "aircel"];
-    for p in &parts {
-        let p_lower = p.to_lowercase();
-        if operators.iter().any(|op| p_lower.contains(op)) {
-            network_operator = Some(p.to_string());
-            break;
-        }
-    }
-
-    // 9. Adaptive Voltage Detection (Main vehicle battery 9-36V, Internal backup battery 3.2-5.0V)
-    for p in &parts {
-        if let Ok(v) = p.parse::<f64>() {
-            if v >= 8.5 && v <= 36.0 && main_input_voltage.is_none() {
-                main_input_voltage = Some(v);
-                main_power_status = Some(true);
-            } else if v >= 3.2 && v <= 5.0 && battery_voltage.is_none() {
-                battery_voltage = Some(v);
-            }
-        }
-    }
-
-    // 10. Adaptive Ignition Detection
-    // In AIS-140, ignition is right after operator or before main input voltage
-    if let Some(op_idx) = parts.iter().position(|p| {
+    let op_idx_opt = parts.iter().position(|p| {
         let pl = p.to_lowercase();
         operators.iter().any(|op| pl.contains(op))
-    }) {
+    });
+
+    if let Some(op_idx) = op_idx_opt {
+        network_operator = Some(parts[op_idx].to_string());
+
+        // In standard AIS-140:
+        // [Operator], [Ignition], [Main Power Status], [Main Input Voltage], [Internal Battery Voltage]
         if let Some(ign_cand) = parts.get(op_idx + 1) {
             if *ign_cand == "1" || *ign_cand == "T" || *ign_cand == "true" {
                 ignition = Some(true);
@@ -398,7 +382,71 @@ pub fn parse_packet(raw_line: &str) -> Option<ParsedPacket> {
                 ignition = Some(false);
             }
         }
+
+        if let Some(mp_cand) = parts.get(op_idx + 2) {
+            if *mp_cand == "1" || *mp_cand == "T" || *mp_cand == "true" {
+                main_power_status = Some(true);
+            } else if *mp_cand == "0" || *mp_cand == "F" || *mp_cand == "false" {
+                main_power_status = Some(false);
+            }
+        }
+
+        if let Some(mv_cand) = parts.get(op_idx + 3) {
+            if let Ok(mv) = mv_cand.parse::<f64>() {
+                if mv >= 5.0 && mv <= 48.0 {
+                    main_input_voltage = Some((mv * 10.0).round() / 10.0);
+                    if main_power_status.is_none() {
+                        main_power_status = Some(mv > 9.0);
+                    }
+                }
+            }
+        }
+
+        if let Some(bv_cand) = parts.get(op_idx + 4) {
+            if let Ok(bv) = bv_cand.parse::<f64>() {
+                if bv >= 2.5 && bv <= 9.0 {
+                    battery_voltage = Some((bv * 10.0).round() / 10.0);
+                }
+            }
+        }
     }
+
+    // 9. Fallback Voltage Detection (Only scan tokens AFTER the telemetry block, NEVER match coordinates)
+    if main_input_voltage.is_none() || battery_voltage.is_none() {
+        let start_scan_idx = coords_found_idx.map(|c| c + 7).unwrap_or(0);
+        for (i, p) in parts.iter().enumerate().skip(start_scan_idx) {
+            if i == imei_idx {
+                continue;
+            }
+            if let Ok(v) = p.parse::<f64>() {
+                // Reject coordinate-like precision (coordinates have 5-8 decimals; voltages have 1-2)
+                let decimal_places = p.split_once('.').map(|(_, frac)| frac.len()).unwrap_or(0);
+                if decimal_places > 2 {
+                    continue;
+                }
+                // Strictly exclude latitude & longitude values
+                if let Some(lat) = latitude {
+                    if (v - lat.abs()).abs() < 0.05 {
+                        continue;
+                    }
+                }
+                if let Some(lon) = longitude {
+                    if (v - lon.abs()).abs() < 0.05 {
+                        continue;
+                    }
+                }
+
+                if v >= 8.5 && v <= 48.0 && main_input_voltage.is_none() {
+                    main_input_voltage = Some((v * 10.0).round() / 10.0);
+                    main_power_status = Some(true);
+                } else if v >= 3.2 && v <= 5.0 && battery_voltage.is_none() {
+                    battery_voltage = Some((v * 10.0).round() / 10.0);
+                }
+            }
+        }
+    }
+
+    // 10. Fallback Ignition Detection
     if ignition.is_none() {
         ignition = Some(speed_kph.map(|s| s > 2.0).unwrap_or(false));
     }
@@ -677,5 +725,22 @@ mod tests {
         assert_eq!(parsed.battery_voltage, Some(4.1));
         assert_eq!(parsed.mcc.as_deref(), Some("405"));
         assert_eq!(parsed.mnc.as_deref(), Some("52"));
+    }
+
+    #[test]
+    fn test_parse_user_tnowtn_packet() {
+        let raw = "$PVT,TNOWTN,4.1.01,NR,02,L,359926590697887,RJ14XX1234,1,30112026,101530,26.9208383,N,75.753315,E,0,0,23,432.9,1.0,0.6,AIRTEL,0,1,12.4,4.1,0,C,21,405,52,0353,BEB3,0000,00,001489,2FBC*";
+        let parsed = parse_packet(raw).expect("should parse TNOWTN packet");
+        assert_eq!(parsed.header, "PVT");
+        assert_eq!(parsed.vendor_id.as_deref(), Some("TNOWTN"));
+        assert_eq!(parsed.imei, "359926590697887");
+        assert_eq!(parsed.latitude, Some(26.9208383));
+        assert_eq!(parsed.latitude_dir, Some('N'));
+        assert_eq!(parsed.longitude, Some(75.753315));
+        assert_eq!(parsed.longitude_dir, Some('E'));
+        assert_eq!(parsed.network_operator.as_deref(), Some("AIRTEL"));
+        assert_eq!(parsed.main_input_voltage, Some(12.4));
+        assert_eq!(parsed.battery_voltage, Some(4.1));
+        assert_ne!(parsed.main_input_voltage, parsed.latitude);
     }
 }

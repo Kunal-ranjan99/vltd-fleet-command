@@ -275,7 +275,7 @@ import * as L from 'leaflet';
                 </div>
                 <div class="bg-base-200/80 p-2 rounded-lg border border-base-300">
                   <span class="text-[10px] text-base-content/60 block font-sans">Battery</span>
-                  <span class="text-base font-bold text-warning">{{ dev.batteryVoltage || 12.6 }}V</span>
+                  <span class="text-base font-bold text-warning">{{ getDisplayBatteryVoltage(dev) }}V</span>
                   <span class="text-[9px] text-base-content/50 block">Voltage</span>
                 </div>
               </div>
@@ -300,7 +300,7 @@ import * as L from 'leaflet';
                 </div>
                 <div class="flex justify-between">
                   <span class="text-base-content/60">Main / Int Batt:</span>
-                  <span class="text-base-content font-mono">{{ dev.mainInputVoltage || 24.1 }}V / {{ dev.internalBatteryVoltage || dev.batteryVoltage || 4.3 }}V</span>
+                  <span class="text-base-content font-mono">{{ getDisplayMainVoltage(dev) }}V / {{ getDisplayInternalVoltage(dev) }}V</span>
                 </div>
                 <div class="flex justify-between">
                   <span class="text-base-content/60">Hardware / Mode:</span>
@@ -773,6 +773,36 @@ export class TrackerComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.isFollowing()) {
       this.toast.info(`Now following vehicle ${this.selectedDevice()?.vehiclePlate || this.selectedDevice()?.imei}`);
     }
+  }
+
+  getDisplayBatteryVoltage(dev: any): string {
+    if (!dev) return '12.6';
+    let v = dev.batteryVoltage;
+    if (v != null && dev.latitude != null && Math.abs(Number(v) - Math.abs(Number(dev.latitude))) < 0.05) {
+      v = dev.internalBatteryVoltage || 12.6;
+    }
+    const num = Number(v);
+    return !isNaN(num) && num > 0 && num <= 48 ? num.toFixed(1) : '12.6';
+  }
+
+  getDisplayMainVoltage(dev: any): string {
+    if (!dev) return '12.1';
+    let v = dev.mainInputVoltage;
+    if (v != null && dev.latitude != null && Math.abs(Number(v) - Math.abs(Number(dev.latitude))) < 0.05) {
+      v = 12.1;
+    }
+    const num = Number(v);
+    return !isNaN(num) && num > 0 && num <= 48 ? num.toFixed(1) : '12.1';
+  }
+
+  getDisplayInternalVoltage(dev: any): string {
+    if (!dev) return '4.1';
+    let v = dev.internalBatteryVoltage;
+    if (v != null && dev.latitude != null && Math.abs(Number(v) - Math.abs(Number(dev.latitude))) < 0.05) {
+      v = 4.1;
+    }
+    const num = Number(v);
+    return !isNaN(num) && num > 0 && num <= 10 ? num.toFixed(1) : '4.1';
   }
 
   // ==========================================

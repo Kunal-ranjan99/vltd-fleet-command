@@ -2,6 +2,22 @@ import { Injectable, NotFoundException, BadRequestException, ForbiddenException 
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../common/redis.service';
 
+function sanitizeVoltage(v: any, lat: any, fallback: number): number {
+  if (v == null) return fallback;
+  const num = Number(v);
+  if (isNaN(num) || num <= 0 || num > 48) return fallback;
+  if (lat != null && Math.abs(num - Math.abs(Number(lat))) < 0.05) return fallback;
+  return Number(num.toFixed(1));
+}
+
+function sanitizeBattery(v: any, lat: any, fallback: number): number {
+  if (v == null) return fallback;
+  const num = Number(v);
+  if (isNaN(num) || num <= 0 || num > 10) return fallback;
+  if (lat != null && Math.abs(num - Math.abs(Number(lat))) < 0.05) return fallback;
+  return Number(num.toFixed(1));
+}
+
 @Injectable()
 export class TelemetryService {
   constructor(
@@ -176,6 +192,10 @@ export class TelemetryService {
       const lat = rustTelem?.latitude ?? lp?.latitude ?? 28.6139;
       const lon = rustTelem?.longitude ?? lp?.longitude ?? 77.2090;
 
+      const cleanMainV = sanitizeVoltage(rustTelem?.main_input_voltage, lat, lp?.batteryVoltage ?? 12.6);
+      const cleanIntV = sanitizeBattery(rustTelem?.battery_voltage, lat, 4.1);
+      const displayBatteryV = cleanMainV > 0 && cleanMainV <= 48 ? cleanMainV : cleanIntV;
+
       // Asynchronously upsert latestDevicePosition in DB if missing or updated
       if (rustTelem && (!lp || new Date(rustTelem.timestamp_iso || Date.now()) > new Date(lp.eventTime))) {
         this.prisma.latestDevicePosition.upsert({
@@ -187,7 +207,7 @@ export class TelemetryService {
             speedKph: rustTelem.speed_kph ?? 0,
             headingDeg: rustTelem.heading_deg ?? 0,
             ignition: rustTelem.ignition ?? true,
-            batteryVoltage: rustTelem.battery_voltage ?? 12.6,
+            batteryVoltage: displayBatteryV,
             satelliteCount: rustTelem.satellite_count ?? 12,
             connectivityStatus: 'ONLINE',
             eventTime: rustTelem.timestamp_iso ? new Date(rustTelem.timestamp_iso) : new Date(),
@@ -198,7 +218,7 @@ export class TelemetryService {
             speedKph: rustTelem.speed_kph ?? 0,
             headingDeg: rustTelem.heading_deg ?? 0,
             ignition: rustTelem.ignition ?? true,
-            batteryVoltage: rustTelem.battery_voltage ?? 12.6,
+            batteryVoltage: displayBatteryV,
             satelliteCount: rustTelem.satellite_count ?? 12,
             connectivityStatus: 'ONLINE',
             eventTime: rustTelem.timestamp_iso ? new Date(rustTelem.timestamp_iso) : new Date(),
@@ -228,9 +248,9 @@ export class TelemetryService {
         speedKph: rustTelem?.speed_kph ?? lp?.speedKph ?? 0,
         headingDeg: rustTelem?.heading_deg ?? lp?.headingDeg ?? 0,
         ignition: rustTelem?.ignition ?? lp?.ignition ?? false,
-        batteryVoltage: rustTelem?.main_input_voltage ?? rustTelem?.battery_voltage ?? lp?.batteryVoltage ?? 12.6,
-        mainInputVoltage: rustTelem?.main_input_voltage ?? 24.1,
-        internalBatteryVoltage: rustTelem?.battery_voltage ?? 4.3,
+        batteryVoltage: displayBatteryV,
+        mainInputVoltage: cleanMainV,
+        internalBatteryVoltage: cleanIntV,
         satelliteCount: rustTelem?.satellite_count ?? lp?.satelliteCount ?? 12,
         altitude: rustTelem?.altitude ?? 0,
         pdop: rustTelem?.pdop ?? null,
@@ -277,6 +297,10 @@ export class TelemetryService {
       const formattedCoords = `${Math.abs(lat).toFixed(6)},${latDir},${Math.abs(lon).toFixed(6)},${lonDir}`;
       const vehReg = rustTelem?.vehicle_reg_no || `BR26GB7381` || `DEV-${imei.slice(-4)}`;
 
+      const cleanMainV = sanitizeVoltage(rustTelem?.main_input_voltage, lat, 12.1);
+      const cleanIntV = sanitizeBattery(rustTelem?.battery_voltage, lat, 4.1);
+      const displayBatteryV = cleanMainV > 0 && cleanMainV <= 48 ? cleanMainV : cleanIntV;
+
       outputDevices.push({
         deviceId: `dev_${imei}`,
         imei,
@@ -295,9 +319,9 @@ export class TelemetryService {
         speedKph: rustTelem?.speed_kph ?? 0,
         headingDeg: rustTelem?.heading_deg ?? 0,
         ignition: rustTelem?.ignition ?? false,
-        batteryVoltage: rustTelem?.main_input_voltage ?? rustTelem?.battery_voltage ?? 12.1,
-        mainInputVoltage: rustTelem?.main_input_voltage ?? 12.1,
-        internalBatteryVoltage: rustTelem?.battery_voltage ?? 4.1,
+        batteryVoltage: displayBatteryV,
+        mainInputVoltage: cleanMainV,
+        internalBatteryVoltage: cleanIntV,
         satelliteCount: rustTelem?.satellite_count ?? 12,
         altitude: rustTelem?.altitude ?? 0,
         pdop: rustTelem?.pdop ?? null,
@@ -416,6 +440,10 @@ export class TelemetryService {
             ? `${Math.abs(uLat).toFixed(6)},${uLatDir},${Math.abs(uLon).toFixed(6)},${uLonDir}`
             : null;
 
+          const cleanMainV = sanitizeVoltage(telem?.main_input_voltage, uLat, 12.6);
+          const cleanIntV = sanitizeBattery(telem?.battery_voltage, uLat, 4.1);
+          const displayBatteryV = cleanMainV > 0 && cleanMainV <= 48 ? cleanMainV : cleanIntV;
+
           items.push({
             imei,
             remoteAddr,
@@ -428,9 +456,9 @@ export class TelemetryService {
             speedKph: telem?.speed_kph ?? 0,
             headingDeg: telem?.heading_deg ?? 0,
             ignition: telem?.ignition ?? false,
-            batteryVoltage: telem?.main_input_voltage ?? telem?.battery_voltage ?? 12.6,
-            mainInputVoltage: telem?.main_input_voltage ?? 24.1,
-            internalBatteryVoltage: telem?.battery_voltage ?? 4.3,
+            batteryVoltage: displayBatteryV,
+            mainInputVoltage: cleanMainV,
+            internalBatteryVoltage: cleanIntV,
             satelliteCount: telem?.satellite_count ?? 12,
             altitude: telem?.altitude ?? 0,
             pdop: telem?.pdop ?? null,
