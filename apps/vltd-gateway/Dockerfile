@@ -1,7 +1,14 @@
-# Stage 1: Build binary with dependency caching
-FROM rust:latest AS builder
+# Stage 1: Build binary with dependency caching (pinned version + low-RAM settings)
+FROM rust:1.85-bookworm AS builder
 
 WORKDIR /usr/src/vltd-gateway
+
+# Prevent RAM exhaustion / swap thrashing on low-memory EC2 instances
+ENV CARGO_BUILD_JOBS=1 \
+    CARGO_PROFILE_RELEASE_LTO=false \
+    CARGO_PROFILE_RELEASE_OPT_LEVEL=2 \
+    CARGO_PROFILE_RELEASE_DEBUG=0 \
+    CARGO_INCREMENTAL=0
 
 # Install build dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -12,12 +19,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Cache dependency layer
 COPY Cargo.toml ./
 RUN mkdir src && echo "fn main() {}" > src/main.rs
-RUN cargo build --release
+RUN cargo build --release --jobs 1
 RUN rm -rf src
 
 # Copy real source code and build production release
 COPY src ./src
-RUN touch src/main.rs && cargo build --release
+RUN touch src/main.rs && cargo build --release --jobs 1
 
 # Stage 2: Minimal runtime image
 FROM debian:bookworm-slim
