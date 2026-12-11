@@ -1,5 +1,5 @@
-# Stage 1: Build binary with dependency caching (pinned version + low-RAM settings)
-FROM rust:1.85-bookworm AS builder
+# Stage 1: Build binary with dependency caching (latest Rust 1.x + low-RAM settings)
+FROM rust:1-bookworm AS builder
 
 WORKDIR /usr/src/vltd-gateway
 
