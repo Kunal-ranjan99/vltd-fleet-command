@@ -85,6 +85,10 @@ export class AuthService {
             return { success: true };
           }
 
+          if (res.status === 502 || res.status === 503 || res.status === 504) {
+            lastError = `API server is restarting or temporarily unreachable (${res.status}). Please retry in a moment.`;
+            continue;
+          }
           const errData = await res.json().catch(() => ({}));
           lastError = errData.message || lastError;
           if (res.status === 401 || res.status === 403) {
