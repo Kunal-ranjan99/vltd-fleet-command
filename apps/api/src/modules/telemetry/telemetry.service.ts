@@ -127,7 +127,13 @@ export class TelemetryService {
       take: 2000,
     });
 
-    // Batch query Redis pipeline for real-time Rust TCP Gateway state + bench test devices
+    // Batch query Redis pipeline for real-time Rust TCP Gateway state
+    // Strict Fleet Isolation: Only SUPER_ADMIN (without a specific customer filter) may see unregistered live Redis devices.
+    // Fleet owners and drivers MUST ONLY see devices registered and assigned to their own customer account.
+    const includeUnregisteredLiveDevices = Boolean(
+      isSuperAdmin && !targetCustomerId && !filters.oemId && !filters.modelId,
+    );
+
     const rustTelemetryMap = new Map<string, any>();
     const rustPacketMap = new Map<string, string>();
     const rustTypesMap = new Map<string, string[]>();
@@ -136,8 +142,10 @@ export class TelemetryService {
 
     try {
       if (this.redisService.client) {
-        redisActiveImeis = (await this.redisService.client.smembers('devices:active')) || [];
-        allImeisToQuery = Array.from(new Set([...devices.map((d) => d.imei), ...redisActiveImeis]));
+        if (includeUnregisteredLiveDevices) {
+          redisActiveImeis = (await this.redisService.client.smembers('devices:active')) || [];
+          allImeisToQuery = Array.from(new Set([...devices.map((d) => d.imei), ...redisActiveImeis]));
+        }
 
         if (allImeisToQuery.length > 0) {
           const pipeline = this.redisService.client.pipeline();
@@ -282,69 +290,76 @@ export class TelemetryService {
       });
     }
 
-    // Also include any active transmitting devices in Redis that are not yet in PostgreSQL
-    for (const imei of allImeisToQuery) {
-      if (registeredImeis.has(imei)) continue;
-      const rustTelem = rustTelemetryMap.get(imei);
-      const rustPacket = rustPacketMap.get(imei);
-      const rustTypes = rustTypesMap.get(imei);
-      if (!rustTelem && !rustPacket) continue;
+    // Only SUPER_ADMIN (with no customer filter) sees active unregistered Redis devices
+    if (includeUnregisteredLiveDevices) {
+      const searchQ = filters.search?.trim().toLowerCase() || '';
+      for (const imei of allImeisToQuery) {
+        if (registeredImeis.has(imei)) continue;
+        const rustTelem = rustTelemetryMap.get(imei);
+        const rustPacket = rustPacketMap.get(imei);
+        const rustTypes = rustTypesMap.get(imei);
+        if (!rustTelem && !rustPacket) continue;
 
-      const lat = rustTelem?.latitude ?? 24.705535;
-      const lon = rustTelem?.longitude ?? 84.470793;
-      const latDir = rustTelem?.latitude_dir ?? (lat >= 0 ? 'N' : 'S');
-      const lonDir = rustTelem?.longitude_dir ?? (lon >= 0 ? 'E' : 'W');
-      const formattedCoords = `${Math.abs(lat).toFixed(6)},${latDir},${Math.abs(lon).toFixed(6)},${lonDir}`;
-      const vehReg = rustTelem?.vehicle_reg_no || `BR26GB7381` || `DEV-${imei.slice(-4)}`;
+        const vehReg = rustTelem?.vehicle_reg_no || `DEV-${imei.slice(-4)}`;
+        if (searchQ && !imei.toLowerCase().includes(searchQ) && !vehReg.toLowerCase().includes(searchQ)) {
+          continue;
+        }
 
-      const cleanMainV = sanitizeVoltage(rustTelem?.main_input_voltage, lat, 12.1);
-      const cleanIntV = sanitizeBattery(rustTelem?.battery_voltage, lat, 4.1);
-      const displayBatteryV = cleanMainV > 0 && cleanMainV <= 48 ? cleanMainV : cleanIntV;
+        const lat = rustTelem?.latitude ?? 24.705535;
+        const lon = rustTelem?.longitude ?? 84.470793;
+        const latDir = rustTelem?.latitude_dir ?? (lat >= 0 ? 'N' : 'S');
+        const lonDir = rustTelem?.longitude_dir ?? (lon >= 0 ? 'E' : 'W');
+        const formattedCoords = `${Math.abs(lat).toFixed(6)},${latDir},${Math.abs(lon).toFixed(6)},${lonDir}`;
 
-      outputDevices.push({
-        deviceId: `dev_${imei}`,
-        imei,
-        serialNumber: `SN-${imei.slice(-6)}`,
-        oemName: rustTelem?.vendor_id || 'MENT',
-        modelName: rustTelem?.firmware_version || 'V134_01',
-        providerName: rustTelem?.network_operator || 'Reliance',
-        customerName: 'Connected Hardware (Live Ingest)',
-        vehicleRegistration: vehReg,
-        vehicleType: 'TRUCK',
-        latitude: lat,
-        longitude: lon,
-        latitudeDir: latDir,
-        longitudeDir: lonDir,
-        formattedCoordinates: formattedCoords,
-        speedKph: rustTelem?.speed_kph ?? 0,
-        headingDeg: rustTelem?.heading_deg ?? 0,
-        ignition: rustTelem?.ignition ?? false,
-        batteryVoltage: displayBatteryV,
-        mainInputVoltage: cleanMainV,
-        internalBatteryVoltage: cleanIntV,
-        satelliteCount: rustTelem?.satellite_count ?? 12,
-        altitude: rustTelem?.altitude ?? 0,
-        pdop: rustTelem?.pdop ?? null,
-        hdop: rustTelem?.hdop ?? null,
-        networkOperator: rustTelem?.network_operator ?? 'Reliance',
-        mainPowerStatus: rustTelem?.main_power_status ?? true,
-        emergencyStatus: rustTelem?.emergency_status ?? false,
-        tamperAlert: rustTelem?.tamper_alert ?? 'C',
-        gsmSignalStrength: rustTelem?.gsm_signal_strength ?? 20,
-        packetStatus: rustTelem?.packet_status_str ?? 'Live',
-        packetType: rustTelem?.packet_type ?? 'NR',
-        vendorId: rustTelem?.vendor_id ?? 'MENT',
-        firmwareVersion: rustTelem?.firmware_version ?? 'V134_01',
-        alertId: rustTelem?.alert_id ?? null,
-        eventTime: rustTelem?.timestamp_iso ? new Date(rustTelem.timestamp_iso) : new Date(),
-        receivedTime: new Date(),
-        connectivityStatus: 'ONLINE',
-        subscriptionStatus: 'ACTIVE',
-        latestRawPacket: rustPacket || null,
-        packetTypes: rustTypes || ['PVT'],
-        ingestedViaRust: true,
-        rawTelemetry: rustTelem ?? null,
-      });
+        const cleanMainV = sanitizeVoltage(rustTelem?.main_input_voltage, lat, 12.1);
+        const cleanIntV = sanitizeBattery(rustTelem?.battery_voltage, lat, 4.1);
+        const displayBatteryV = cleanMainV > 0 && cleanMainV <= 48 ? cleanMainV : cleanIntV;
+
+        outputDevices.push({
+          deviceId: `dev_${imei}`,
+          imei,
+          serialNumber: `SN-${imei.slice(-6)}`,
+          oemName: rustTelem?.vendor_id || 'AIS-140',
+          modelName: rustTelem?.firmware_version || 'Standard',
+          providerName: rustTelem?.network_operator || 'M2M SIM',
+          customerName: 'Connected Hardware (Live Ingest)',
+          vehicleRegistration: vehReg,
+          vehicleType: 'TRUCK',
+          latitude: lat,
+          longitude: lon,
+          latitudeDir: latDir,
+          longitudeDir: lonDir,
+          formattedCoordinates: formattedCoords,
+          speedKph: rustTelem?.speed_kph ?? 0,
+          headingDeg: rustTelem?.heading_deg ?? 0,
+          ignition: rustTelem?.ignition ?? false,
+          batteryVoltage: displayBatteryV,
+          mainInputVoltage: cleanMainV,
+          internalBatteryVoltage: cleanIntV,
+          satelliteCount: rustTelem?.satellite_count ?? 12,
+          altitude: rustTelem?.altitude ?? 0,
+          pdop: rustTelem?.pdop ?? null,
+          hdop: rustTelem?.hdop ?? null,
+          networkOperator: rustTelem?.network_operator ?? null,
+          mainPowerStatus: rustTelem?.main_power_status ?? true,
+          emergencyStatus: rustTelem?.emergency_status ?? false,
+          tamperAlert: rustTelem?.tamper_alert ?? 'C',
+          gsmSignalStrength: rustTelem?.gsm_signal_strength ?? 20,
+          packetStatus: rustTelem?.packet_status_str ?? 'Live',
+          packetType: rustTelem?.packet_type ?? 'NR',
+          vendorId: rustTelem?.vendor_id ?? 'AIS-140',
+          firmwareVersion: rustTelem?.firmware_version ?? null,
+          alertId: rustTelem?.alert_id ?? null,
+          eventTime: rustTelem?.timestamp_iso ? new Date(rustTelem.timestamp_iso) : new Date(),
+          receivedTime: new Date(),
+          connectivityStatus: 'ONLINE',
+          subscriptionStatus: 'ACTIVE',
+          latestRawPacket: rustPacket || null,
+          packetTypes: rustTypes || ['PVT'],
+          ingestedViaRust: true,
+          rawTelemetry: rustTelem ?? null,
+        });
+      }
     }
 
     return outputDevices;
