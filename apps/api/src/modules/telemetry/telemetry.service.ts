@@ -143,7 +143,8 @@ export class TelemetryService {
     try {
       if (this.redisService.client) {
         if (includeUnregisteredLiveDevices) {
-          redisActiveImeis = (await this.redisService.client.smembers('devices:active')) || [];
+          const rawRedisImeis = (await this.redisService.client.smembers('devices:active')) || [];
+          redisActiveImeis = rawRedisImeis.filter((id) => /^\d{14,16}$/.test(id));
           allImeisToQuery = Array.from(new Set([...devices.map((d) => d.imei), ...redisActiveImeis]));
         }
 
@@ -372,15 +373,32 @@ export class TelemetryService {
     }
 
     try {
-      // 1. Get all active IMEIs from Redis
-      const redisImeis = (await this.redisService.client.smembers('devices:active')) || [];
+      // 1. Get all active IMEIs from Redis and automatically purge garbage scanner entries (e.g. IP_*)
+      const rawRedisImeis = (await this.redisService.client.smembers('devices:active')) || [];
+      const isValidImei = (val: string) => /^\d{14,16}$/.test(val);
 
-      // Also parse any IMEIs from the rolling 10-packet list
+      const garbageIds = rawRedisImeis.filter((id) => !isValidImei(id));
+      if (garbageIds.length > 0) {
+        const cleanupPipe = this.redisService.client.pipeline();
+        for (const badId of garbageIds) {
+          cleanupPipe.srem('devices:active', badId);
+          cleanupPipe.del(`telemetry:latest:${badId}`);
+          cleanupPipe.del(`packet:latest:${badId}`);
+          cleanupPipe.del(`device:${badId}:last_seen`);
+          cleanupPipe.del(`device:${badId}:packet_types`);
+          cleanupPipe.del(`history:latest:${badId}`);
+        }
+        await cleanupPipe.exec().catch(() => {});
+      }
+
+      const redisImeis = rawRedisImeis.filter((id) => isValidImei(id));
+
+      // Also parse any valid 14-16 digit IMEIs from the rolling 10-packet list
       const recentRawList = (await this.redisService.client.lrange('vltd:recent_tcp_packets', 0, 9)) || [];
       for (const item of recentRawList) {
         try {
           const parsed = JSON.parse(item);
-          if (parsed.imei && parsed.imei !== 'UNKNOWN' && !redisImeis.includes(parsed.imei)) {
+          if (parsed.imei && isValidImei(parsed.imei) && !redisImeis.includes(parsed.imei)) {
             redisImeis.push(parsed.imei);
           }
         } catch (_) {}

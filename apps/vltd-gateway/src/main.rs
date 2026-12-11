@@ -137,15 +137,25 @@ async fn handle_connection(
                 // EOF / Client disconnected cleanly
                 if !accumulator.trim().is_empty() {
                     let leftover = accumulator.trim().to_string();
-                    let found_imei = extract_any_imei(&leftover)
-                        .or_else(|| Some(format!("IP_{}", remote_addr.ip()).replace('.', "_")));
-                    storage.record_raw_unparsed(&leftover, &remote_str, found_imei).await;
+                    if !is_scanner_or_http_probe(leftover.as_bytes(), &leftover) {
+                        if let Some(found_imei) = extract_any_imei(&leftover) {
+                            storage.record_raw_unparsed(&leftover, &remote_str, Some(found_imei)).await;
+                        }
+                    }
                 }
                 info!("[TCP DISCONNECT] Client {} closed socket (EOF)", remote_str);
                 break;
             }
             Ok(Ok(bytes_read)) => {
-                let incoming = String::from_utf8_lossy(&chunk_buf[..bytes_read]);
+                let raw_slice = &chunk_buf[..bytes_read];
+                let incoming = String::from_utf8_lossy(raw_slice);
+
+                // Drop automated internet HTTP / TLS port-scanner probes immediately
+                if is_scanner_or_http_probe(raw_slice, &incoming) {
+                    debug!("[SCANNER DROP] Ignoring non-VLTD probe from {} ({} bytes)", remote_str, bytes_read);
+                    break;
+                }
+
                 info!("[TCP INCOMING] Received {} bytes from {}: {:?}", bytes_read, remote_str, incoming.trim());
 
                 if accumulator.len() + bytes_read > MAX_ACCUMULATOR_BYTES {
@@ -200,26 +210,33 @@ async fn handle_connection(
                         let _ = writer.write_all(ack).await;
                         info!("[TCP ACK SENT] To {}: {:?}", remote_str, std::str::from_utf8(ack).unwrap_or(""));
                     } else {
-                        // 2. Hardware Staging fallback: scan for 14-16 digit IMEI or fallback to IP
-                        let found_imei = extract_any_imei(&packet_to_parse)
-                            .or_else(|| Some(format!("IP_{}", remote_addr.ip()).replace('.', "_")));
-                        storage.record_raw_unparsed(&packet_to_parse, &remote_str, found_imei.clone()).await;
+                        // 2. Hardware Staging fallback: ONLY admit frames that contain a real 14-16 digit IMEI.
+                        // Never create IP_* placeholder entries from random port scanners or malformed noise.
+                        if let Some(found_imei) = extract_any_imei(&packet_to_parse) {
+                            storage.record_raw_unparsed(&packet_to_parse, &remote_str, Some(found_imei.clone())).await;
 
-                        // Always return ACK so real tracker does not abort or sleep
-                        let ack = if frame.ends_with('*') {
-                            b"$ACK,OK*\r\n".as_slice()
+                            // Always return ACK so real tracker does not abort or sleep
+                            let ack = if frame.ends_with('*') {
+                                b"$ACK,OK*\r\n".as_slice()
+                            } else {
+                                b"$ACK,OK#\n".as_slice()
+                            };
+                            let _ = writer.write_all(ack).await;
+
+                            info!(
+                                "[STAGING ADMIT] Non-standard frame from {}: IMEI={}, Raw={}. Sent ACK {:?}",
+                                remote_str,
+                                found_imei,
+                                packet_to_parse,
+                                std::str::from_utf8(ack).unwrap_or("")
+                            );
                         } else {
-                            b"$ACK,OK#\n".as_slice()
-                        };
-                        let _ = writer.write_all(ack).await;
-
-                        info!(
-                            "[STAGING ADMIT] Non-standard frame from {}: IMEI={:?}, Raw={}. Sent ACK {:?}",
-                            remote_str,
-                            found_imei,
-                            packet_to_parse,
-                            std::str::from_utf8(ack).unwrap_or("")
-                        );
+                            debug!(
+                                "[NOISE DROP] Ignoring frame without valid 14-16 digit IMEI from {}: {:?}",
+                                remote_str,
+                                packet_to_parse
+                            );
+                        }
                     }
                 }
             }
@@ -243,6 +260,39 @@ async fn handle_connection(
     debug!("Cleanly released TCP socket for remote device {}", remote_str);
 
     Ok(())
+}
+
+/// Detects automated internet HTTP/HTTPS/TLS port-scanner probes hitting TCP :5001
+fn is_scanner_or_http_probe(raw_bytes: &[u8], text: &str) -> bool {
+    if raw_bytes.is_empty() {
+        return true;
+    }
+    // TLS ClientHello handshake (0x16 0x03 0x01..0x04) or SSLv2
+    if raw_bytes.len() >= 3 && raw_bytes[0] == 0x16 && raw_bytes[1] == 0x03 {
+        return true;
+    }
+    // SSH banner probe
+    if text.starts_with("SSH-") {
+        return true;
+    }
+    let upper = text.to_uppercase();
+    let http_markers = [
+        "GET ", "POST ", "HEAD ", "PUT ", "DELETE ", "OPTIONS ", "CONNECT ", "PATCH ",
+        "HTTP/1.", "HTTP/2", "ACCEPT-ENCODING:", "ACCEPT-LANGUAGE:", "USER-AGENT:",
+        "HOST:", "CONNECTION:", "CONTENT-TYPE:", "*/*",
+    ];
+    if http_markers.iter().any(|m| upper.contains(m)) {
+        return true;
+    }
+    // High ratio of non-printable / binary garbage (and no 14-16 digit IMEI)
+    let non_printable = raw_bytes
+        .iter()
+        .filter(|&&b| b < 0x20 && b != b'\r' && b != b'\n' && b != b'\t' || b > 0x7E)
+        .count();
+    if non_printable * 3 > raw_bytes.len() && extract_any_imei(text).is_none() {
+        return true;
+    }
+    false
 }
 
 /// Eager, multi-vendor frame extractor that extracts packets across varying delimiters:
