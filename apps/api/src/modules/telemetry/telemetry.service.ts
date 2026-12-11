@@ -502,11 +502,132 @@ export class TelemetryService {
     return { success: true, imei: cleanImei, message: 'Device successfully dismissed from hardware staging queue' };
   }
 
+  // Helper: Query historical track points directly from InfluxDB v2 for any IMEI
+  private async queryInfluxTrackPoints(
+    imei: string,
+    startTime?: string,
+    endTime?: string,
+  ): Promise<
+    {
+      latitude: number;
+      longitude: number;
+      speedKph: number;
+      headingDeg: number;
+      ignition: boolean;
+      eventTime: Date;
+    }[]
+  > {
+    const influxUrl = (process.env.INFLUXDB_URL || 'http://influxdb:8086').replace(/\/+$/, '');
+    const influxToken = process.env.INFLUXDB_TOKEN || 'my-super-secret-auth-token';
+    const influxOrg = process.env.INFLUXDB_ORG || 'vltd_org';
+    const influxBucket = process.env.INFLUXDB_BUCKET || 'vltd_telemetry';
+
+    if (!influxToken || !influxBucket) return [];
+
+    const safeImei = imei.replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!safeImei) return [];
+
+    const startDate = startTime ? new Date(startTime) : new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const endDate = endTime ? new Date(endTime) : new Date();
+    if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) return [];
+
+    const fluxQuery = `
+from(bucket: "${influxBucket}")
+  |> range(start: ${startDate.toISOString()}, stop: ${endDate.toISOString()})
+  |> filter(fn: (r) => r._measurement == "vltd_packet" and r.imei == "${safeImei}")
+  |> filter(fn: (r) => r._field == "latitude" or r._field == "longitude" or r._field == "speed" or r._field == "heading" or r._field == "ignition")
+  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")
+  |> filter(fn: (r) => exists r.latitude and exists r.longitude)
+  |> sort(columns: ["_time"], desc: false)
+  |> limit(n: 2000)
+`;
+
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const res = await fetch(`${influxUrl}/api/v2/query?org=${encodeURIComponent(influxOrg)}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Token ${influxToken}`,
+          'Content-Type': 'application/vnd.flux',
+          Accept: 'application/csv',
+        },
+        body: fluxQuery,
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      if (!res.ok) return [];
+      const csvText = await res.text();
+      if (!csvText.trim()) return [];
+
+      const points: {
+        latitude: number;
+        longitude: number;
+        speedKph: number;
+        headingDeg: number;
+        ignition: boolean;
+        eventTime: Date;
+      }[] = [];
+
+      let timeIdx = -1;
+      let latIdx = -1;
+      let lonIdx = -1;
+      let speedIdx = -1;
+      let headingIdx = -1;
+      let ignIdx = -1;
+
+      for (const rawLine of csvText.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#')) continue;
+
+        const cols = line.split(',');
+        if (cols.includes('_time') && cols.includes('_measurement')) {
+          timeIdx = cols.indexOf('_time');
+          latIdx = cols.indexOf('latitude');
+          lonIdx = cols.indexOf('longitude');
+          speedIdx = cols.indexOf('speed');
+          headingIdx = cols.indexOf('heading');
+          ignIdx = cols.indexOf('ignition');
+          continue;
+        }
+
+        if (timeIdx < 0 || latIdx < 0 || lonIdx < 0) continue;
+        const lat = parseFloat(cols[latIdx]);
+        const lon = parseFloat(cols[lonIdx]);
+        const dt = new Date(cols[timeIdx]);
+        if (isNaN(lat) || isNaN(lon) || isNaN(dt.getTime())) continue;
+        if (lat === 0 && lon === 0) continue;
+
+        const speed = speedIdx >= 0 ? parseFloat(cols[speedIdx]) : 0;
+        const heading = headingIdx >= 0 ? parseFloat(cols[headingIdx]) : 0;
+        const ignRaw = ignIdx >= 0 ? cols[ignIdx] : '';
+
+        points.push({
+          latitude: lat,
+          longitude: lon,
+          speedKph: isNaN(speed) ? 0 : speed,
+          headingDeg: isNaN(heading) ? 0 : heading,
+          ignition: ignRaw === 'true' || ignRaw === '1',
+          eventTime: dt,
+        });
+      }
+
+      points.sort((a, b) => a.eventTime.getTime() - b.eventTime.getTime());
+      return points;
+    } catch (_) {
+      return [];
+    }
+  }
+
   // 2. Fetch Historical Track Breadcrumbs for a single device
   async getDeviceTrackHistory(deviceId: string, startTime?: string, endTime?: string, user?: any) {
+    const cleanId = deviceId.startsWith('dev_') ? deviceId.slice(4) : deviceId;
+    const isSuperAdmin = !user || user.roles?.includes('SUPER_ADMIN');
+
     const device = await this.prisma.device.findFirst({
       where: {
-        OR: [{ id: deviceId }, { imei: deviceId }],
+        OR: [{ id: deviceId }, { id: cleanId }, { imei: deviceId }, { imei: cleanId }],
         isArchived: false,
       },
       include: {
@@ -521,56 +642,128 @@ export class TelemetryService {
       },
     });
 
-    if (!device) throw new NotFoundException('Device not found');
-
-    // Strict Ownership Enforcement: Non-admins cannot access vehicles outside their permitted customer fleet
-    if (user && !user.roles?.includes('SUPER_ADMIN')) {
-      const customer = await this.getCustomerForUser(user);
-      if (!customer) {
-        throw new ForbiddenException('Access denied: no customer fleet associated with this account');
+    if (device) {
+      // Strict Ownership Enforcement: Non-admins cannot access vehicles outside their permitted customer fleet
+      if (!isSuperAdmin) {
+        const customer = await this.getCustomerForUser(user);
+        if (!customer) {
+          throw new ForbiddenException('Access denied: no customer fleet associated with this account');
+        }
+        const isAssigned = device.customerAssignments.some((a) => a.customerId === customer.id);
+        if (!isAssigned) {
+          throw new ForbiddenException('Access denied: this vehicle does not belong to your permitted fleet');
+        }
       }
-      const isAssigned = device.customerAssignments.some((a) => a.customerId === customer.id);
-      if (!isAssigned) {
-        throw new ForbiddenException('Access denied: this vehicle does not belong to your permitted fleet');
-      }
-    }
 
-    // Resolve query strictly using the canonical database UUID
-    const historyWhere: any = {
-      deviceId: device.id,
-    };
-    if (startTime && endTime) {
-      historyWhere.eventTime = {
-        gte: new Date(startTime),
-        lte: new Date(endTime),
+      // Resolve query strictly using the canonical database UUID
+      const historyWhere: any = {
+        deviceId: device.id,
+      };
+      if (startTime && endTime) {
+        historyWhere.eventTime = {
+          gte: new Date(startTime),
+          lte: new Date(endTime),
+        };
+      }
+
+      let totalCount = await this.prisma.telemetryHistory.count({ where: historyWhere });
+      const history = await this.prisma.telemetryHistory.findMany({
+        where: historyWhere,
+        orderBy: { eventTime: 'asc' },
+        take: 2000,
+      });
+
+      let points = history.map((h) => ({
+        latitude: h.latitude,
+        longitude: h.longitude,
+        speedKph: h.speedKph,
+        headingDeg: h.headingDeg,
+        ignition: h.ignition,
+        eventTime: h.eventTime,
+      }));
+
+      // If PostgreSQL has no breadcrumbs for this window, query live InfluxDB telemetry for this IMEI
+      if (points.length === 0) {
+        const influxPoints = await this.queryInfluxTrackPoints(device.imei, startTime, endTime);
+        if (influxPoints.length > 0) {
+          points = influxPoints;
+          totalCount = influxPoints.length;
+        }
+      }
+
+      return {
+        deviceId: device.id,
+        imei: device.imei,
+        manufacturer: device.oem?.name || 'AIS-140 Certified Manufacturer',
+        oemName: device.oem?.name || 'AIS-140',
+        modelName: device.model?.modelName || 'Standard',
+        vehicleRegistration: device.customerAssignments[0]?.vehicle?.registrationNumber || `DEV-${device.imei.slice(-4)}`,
+        pointCount: points.length,
+        totalRecordedPoints: totalCount,
+        hasData: points.length > 0,
+        message: points.length === 0 ? 'No recorded journey for the selected date and time range' : undefined,
+        points,
       };
     }
 
-    const totalCount = await this.prisma.telemetryHistory.count({ where: historyWhere });
-    const history = await this.prisma.telemetryHistory.findMany({
-      where: historyWhere,
-      orderBy: { eventTime: 'asc' },
-      take: 2000,
-    });
+    // Fallback for live-ingested Redis/InfluxDB devices not yet registered in PostgreSQL (e.g. dev_<imei>)
+    if (!isSuperAdmin) {
+      throw new ForbiddenException('Access denied: this vehicle does not belong to your permitted fleet');
+    }
 
-    const points = history.map((h) => ({
-      latitude: h.latitude,
-      longitude: h.longitude,
-      speedKph: h.speedKph,
-      headingDeg: h.headingDeg,
-      ignition: h.ignition,
-      eventTime: h.eventTime,
-    }));
+    let rustTelem: any = null;
+    let existsInRedis = false;
+    try {
+      if (this.redisService.client) {
+        const [telemRaw, packetRaw, isMember] = await Promise.all([
+          this.redisService.client.get(`telemetry:latest:${cleanId}`),
+          this.redisService.client.get(`packet:latest:${cleanId}`),
+          this.redisService.client.sismember('devices:active', cleanId),
+        ]);
+        if (telemRaw) {
+          try {
+            rustTelem = JSON.parse(telemRaw);
+          } catch (_) {}
+        }
+        existsInRedis = Boolean(telemRaw || packetRaw || isMember);
+      }
+    } catch (_) {}
+
+    const influxPoints = await this.queryInfluxTrackPoints(cleanId, startTime, endTime);
+
+    if (!existsInRedis && influxPoints.length === 0) {
+      throw new NotFoundException('Device not found');
+    }
+
+    let points = influxPoints;
+    if (points.length === 0 && rustTelem?.latitude != null && rustTelem?.longitude != null) {
+      const eventDate = rustTelem.timestamp_iso ? new Date(rustTelem.timestamp_iso) : new Date();
+      const inRange =
+        (!startTime || eventDate >= new Date(startTime)) &&
+        (!endTime || eventDate <= new Date(endTime));
+      if (inRange) {
+        points = [
+          {
+            latitude: Number(rustTelem.latitude),
+            longitude: Number(rustTelem.longitude),
+            speedKph: Number(rustTelem.speed_kph ?? 0),
+            headingDeg: Number(rustTelem.heading_deg ?? 0),
+            ignition: Boolean(rustTelem.ignition ?? false),
+            eventTime: eventDate,
+          },
+        ];
+      }
+    }
 
     return {
-      deviceId: device.id,
-      imei: device.imei,
-      manufacturer: device.oem?.name || 'AIS-140 Certified Manufacturer',
-      oemName: device.oem?.name || 'AIS-140',
-      modelName: device.model?.modelName || 'Standard',
-      vehicleRegistration: device.customerAssignments[0]?.vehicle?.registrationNumber || `DEV-${device.imei.slice(-4)}`,
+      deviceId: deviceId.startsWith('dev_') ? deviceId : `dev_${cleanId}`,
+      imei: cleanId,
+      manufacturer: rustTelem?.vendor_id || 'AIS-140 Certified Manufacturer',
+      oemName: rustTelem?.vendor_id || 'AIS-140',
+      modelName: rustTelem?.firmware_version || 'Standard',
+      vehicleRegistration: rustTelem?.vehicle_reg_no || `DEV-${cleanId.slice(-4)}`,
       pointCount: points.length,
-      totalRecordedPoints: totalCount,
+      totalRecordedPoints: points.length,
       hasData: points.length > 0,
       message: points.length === 0 ? 'No recorded journey for the selected date and time range' : undefined,
       points,

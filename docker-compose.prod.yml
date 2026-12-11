@@ -140,6 +140,10 @@ services:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgrespassword}@postgres:5432/${POSTGRES_DB:-vltd_fleet}?schema=public
       - REDIS_URL=redis://redis:6379
       - RUST_GATEWAY_URL=http://vltd-gateway:8080
+      - INFLUXDB_URL=http://influxdb:8086
+      - INFLUXDB_TOKEN=${INFLUX_TOKEN:-my-super-secret-auth-token}
+      - INFLUXDB_ORG=${INFLUX_ORG:-vltd_org}
+      - INFLUXDB_BUCKET=${INFLUX_BUCKET:-vltd_telemetry}
       - JWT_SECRET=${JWT_SECRET:-super-secret-vltd-jwt-key-2026-production-grade}
       - RAZORPAY_KEY_ID=${RAZORPAY_KEY_ID:-rzp_test_VLTDCommand2026}
     ulimits:
