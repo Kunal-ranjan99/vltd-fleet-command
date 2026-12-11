@@ -344,7 +344,7 @@ export class Ais140CertificateModalComponent implements OnDestroy {
     this.api.get<any>(`whitelist/certificate/${deviceId}`).subscribe({
       next: (data) => {
         this.cert.set(data);
-        const url = data.verificationUrl || `https://verify.fleetcommand.in/cert/${data.certificateNumber}`;
+        const url = data.verificationUrl || `https://verify.routegoone.in/cert/${data.certificateNumber}`;
         const svg = QrCodeUtil.generateSvg(url, 76, '#0f172a', '#ffffff');
         this.qrSvg.set(this.sanitizer.bypassSecurityTrustHtml(svg));
         const dataUrl = QrCodeUtil.generateDataUrl(url, 76, '#0f172a', '#ffffff');

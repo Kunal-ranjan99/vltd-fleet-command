@@ -26,7 +26,7 @@ export class CustomersService {
     const passText = password ? `🔑 *Password:* ${password}` : '🔑 *Password:* (Use your existing login password)';
     const portalUrl = this.getPortalUrl();
     return [
-      `🚛 *Welcome to FleetCommand Mobile App!*`,
+      `🚛 *Welcome to RouteGoOne Mobile App!*`,
       ``,
       `Hello *${customerName}*, your mobile tracking credentials are ready:`,
       ``,

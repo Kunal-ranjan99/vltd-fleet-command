@@ -115,7 +115,7 @@ async function runTests() {
       imei: '860240000001017',
       expiryDateStr: '30 Sep 2026',
       renewalAmountInr: 1200,
-      companyName: 'FleetCommand India',
+      companyName: 'RouteGoOne India',
       supportPhone: '+91 11 4567 8901',
     });
 

@@ -516,7 +516,7 @@ export class PaymentsComponent implements OnInit {
         </head>
         <body>
           <div class="header">
-            <h2>FLEETCOMMAND TELEMATICS</h2>
+            <h2>ROUTEGOONE TELEMATICS</h2>
             <p style="margin: 0; font-size: 13px; color: #64748b;">Official AIS-140 Device Service & eSIM Cash Receipt</p>
           </div>
           <div>

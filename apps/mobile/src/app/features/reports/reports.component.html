@@ -1,5 +1,5 @@
 <div class="fc-page">
-  <header class="fc-page-head"><div><span class="fc-eyebrow">The bigger picture</span><h1>Journey reports.</h1><p>Turn your trips into a clearer view.</p></div><span class="fc-avatar"><fc-icon name="reports"/></span></header>
+  <header class="fc-page-head"><div><span class="fc-eyebrow">Fleet insights</span><h1>Journey reports</h1><p>Distance, driving time and every stop.</p></div><span class="fc-avatar"><fc-icon name="reports"/></span></header>
   <section class="fc-card fc-form fc-report-filters no-print" aria-label="Report filters">
     <div class="fc-field"><label for="report-vehicle">Vehicle</label><select class="fc-input" id="report-vehicle" [(ngModel)]="imei" (change)="onVehicleSelectChange()"><option value="">Choose a vehicle</option>@for(v of fleet.devices();track v.deviceId){<option [value]="v.imei">{{v.vehicleRegistration}} · {{v.imei}}</option>}</select><details class="fc-details" style="margin:0"><summary>Search by IMEI instead</summary><input class="fc-input" [(ngModel)]="imei" aria-label="Vehicle IMEI" placeholder="Enter device IMEI"/></details></div>
     <div class="fc-field"><label>Time period</label><div class="fc-chips" aria-label="Report date presets">@for(days of [1,2,3,4];track days){<button class="fc-chip" style="flex:1;padding:8px" [class.active]="activePresetDays() === days" [attr.aria-pressed]="activePresetDays() === days" (click)="selectPreset(days)">{{days === 1 ? 'Today' : days + ' days'}}</button>}</div></div>
@@ -17,6 +17,6 @@
       <div class="fc-section-title"><h2>Journey timeline</h2><span>IST</span></div><div class="fc-timeline">@for(ev of reportData()?.events;track $index){<div class="fc-timeline-item"><div class="fc-row fc-between"><h3>{{ev.status}} <span class="fc-muted">· {{ev.duration}}</span></h3><span class="fc-status">{{ev.speed > 0 ? ev.speed + ' km/h' : '—'}}</span></div><p>{{ev.time}}</p><p>{{ev.coordinates}}</p></div>}</div>
       <div class="fc-grid2 no-print" style="margin-top:24px"><button class="fc-btn" (click)="generatePdf()" [disabled]="isLoading() || !!activeAction()"><fc-icon name="download"/>Save PDF</button><button class="fc-btn secondary" (click)="printReport()"><fc-icon name="print"/>Print</button></div>
     }
-    <p class="fc-muted" style="font-size:10px;line-height:1.7;text-align:center;margin-top:24px">Generated from available vehicle telemetry · FleetCommand</p>
+    <p class="fc-muted" style="font-size:10px;line-height:1.7;text-align:center;margin-top:24px">Generated from available vehicle telemetry · RouteGoOne</p>
   </section>}
 </div>

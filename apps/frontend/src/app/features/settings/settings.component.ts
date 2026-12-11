@@ -434,7 +434,7 @@ import { ToastService } from '../../core/services/toast.service';
               <input
                 type="email"
                 [(ngModel)]="newUser.email"
-                placeholder="e.g. arjun.s@fleetcommand.in"
+                placeholder="e.g. arjun.s@routegoone.in"
                 class="input input-bordered input-sm w-full bg-base-200/50 border-base-300 text-base-content focus:bg-base-100 focus:border-primary"
               />
             </div>
@@ -494,7 +494,7 @@ export class SettingsComponent implements OnInit {
 
   // Org Settings
   orgSettings = {
-    name: 'FleetCommand India Pvt Ltd',
+    name: 'RouteGoOne India Pvt Ltd',
     timezone: 'Asia/Kolkata',
     currency: 'INR',
     expiryReminderWindowDays: 15,

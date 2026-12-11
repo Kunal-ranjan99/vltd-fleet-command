@@ -14,7 +14,7 @@ export class AdminService {
     if (!org) {
       return {
         id: organizationId,
-        name: 'FleetCommand India Pvt Ltd',
+        name: 'RouteGoOne India Pvt Ltd',
         currency: 'INR',
         timezone: 'Asia/Kolkata',
         expiryReminderWindowDays: 15,

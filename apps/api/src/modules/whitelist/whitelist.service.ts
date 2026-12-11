@@ -462,7 +462,7 @@ export class WhitelistService {
     const certSuffix = device.imei.slice(-6);
     const certificateNumber = `FC-AIS140-2026-${certSuffix}`;
     const issueDate = new Date();
-    const verificationUrl = `https://verify.fleetcommand.in/cert/${certificateNumber}`;
+    const verificationUrl = `https://verify.routegoone.in/cert/${certificateNumber}`;
 
     return {
       success: true,
@@ -533,7 +533,7 @@ export class WhitelistService {
         installerName: 'Rameshwar Verma',
         workshopCode: 'WS-DL-HUB-04',
         certificationEngineer: 'Er. A. K. Sundaram (Lead VLTD Auditor)',
-        issuingAuthority: 'FleetCommand Compliance Division, New Delhi',
+        issuingAuthority: 'RouteGoOne Compliance Division, New Delhi',
       },
     };
   }

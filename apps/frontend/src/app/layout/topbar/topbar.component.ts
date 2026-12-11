@@ -95,7 +95,7 @@ import { ThemeService } from '../../core/services/theme.service';
           <button
             (click)="handleLogout()"
             class="flex items-center gap-1 border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[11px] font-medium py-1 px-2 rounded-lg transition-colors cursor-pointer"
-            title="Sign out of FleetCommand"
+            title="Sign out of RouteGoOne"
           >
             <span>⏻</span>
             <span class="hidden sm:inline">Sign Out</span>

@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'in.fleetcommand.mobile',
-  appName: 'FleetCommand',
+  appName: 'RouteGoOne',
   webDir: 'dist/mobile/browser',
   server: {
     androidScheme: 'http',

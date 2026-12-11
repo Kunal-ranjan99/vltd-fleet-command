@@ -12,7 +12,7 @@ dotenv.config();
 };
 
 async function bootstrap() {
-  const logger = new Logger('FleetCommandAPI');
+  const logger = new Logger('RouteGoOneAPI');
   const app = await NestFactory.create(AppModule);
 
   app.enableCors({
@@ -35,7 +35,7 @@ async function bootstrap() {
   const port = process.env.PORT || 3000;
   await app.listen(port);
   logger.log(`=======================================================`);
-  logger.log(` FleetCommand Enterprise API is running on port ${port} `);
+  logger.log(` RouteGoOne Enterprise API is running on port ${port} `);
   logger.log(` API Base: http://localhost:${port}/api                 `);
   logger.log(` WebSocket Gateway: ws://localhost:${port}/telemetry   `);
   logger.log(`=======================================================`);

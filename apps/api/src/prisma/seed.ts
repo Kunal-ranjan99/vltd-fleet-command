@@ -20,7 +20,7 @@ function generateLuhnImei(prefix14: string): string {
 
 async function main() {
   console.log('==========================================================');
-  console.log('   FleetCommand Master Seeding & Baseline Initialization  ');
+  console.log('   RouteGoOne Master Seeding & Baseline Initialization  ');
   console.log('==========================================================');
 
   // 0. Clean up previous records to ensure a fresh, consistent state
@@ -63,11 +63,11 @@ async function main() {
   const org = await prisma.organization.upsert({
     where: { id: 'org_fleetcommand_root' },
     update: {
-      name: 'FleetCommand Telematics India',
+      name: 'RouteGoOne Telematics India',
     },
     create: {
       id: 'org_fleetcommand_root',
-      name: 'FleetCommand Telematics India',
+      name: 'RouteGoOne Telematics India',
       currency: 'INR',
       timezone: 'Asia/Kolkata',
       language: 'en',

@@ -1258,7 +1258,7 @@ export class ExpiryComponent implements OnInit {
     const intlPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
 
     const vehiclePlate = item.vehicle?.registrationNumber || 'vehicle fleet';
-    const cleanMsg = `Dear Customer,\n\nThis is a renewal reminder regarding your AIS-140 GPS telematics subscription for vehicle ${vehiclePlate}.\n\nCurrent plan validity expires on ${item.expiryFormatted}.\nTo ensure continuous vehicle tracking and uninterrupted server compliance, please confirm your recharge renewal.\n\nThank you,\nFleetCommand Operations Team`;
+    const cleanMsg = `Dear Customer,\n\nThis is a renewal reminder regarding your AIS-140 GPS telematics subscription for vehicle ${vehiclePlate}.\n\nCurrent plan validity expires on ${item.expiryFormatted}.\nTo ensure continuous vehicle tracking and uninterrupted server compliance, please confirm your recharge renewal.\n\nThank you,\nRouteGoOne Operations Team`;
 
     this.whatsappPayload.set({
       phoneNumber: intlPhone,

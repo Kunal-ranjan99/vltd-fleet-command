@@ -899,7 +899,7 @@ export class CustomersComponent implements OnInit {
       ? `🔑 *Password:* ${creds.password}`
       : `🔑 *Password:* (Please click 'Regenerate Password' to set a new password)`;
     return [
-      `🚛 *Welcome to FleetCommand Mobile App!*`,
+      `🚛 *Welcome to RouteGoOne Mobile App!*`,
       ``,
       `Hello *${creds.customerName || creds.companyName}*, your mobile tracking credentials are ready:`,
       ``,

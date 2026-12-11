@@ -422,7 +422,7 @@ export class ExpiryService {
       imei: device.imei,
       expiryDateStr: expiryStr,
       renewalAmountInr,
-      companyName: 'FleetCommand India Pvt Ltd',
+      companyName: 'RouteGoOne India Pvt Ltd',
       supportPhone: '+91 11 4567 8901',
       paymentLink: null,
     });
@@ -539,7 +539,7 @@ export class ExpiryService {
       const expiryStr = formatKolkataDateTime(sub.validityExpiry);
       const renewalAmountInr = sub.plan?.pricePaise ? Number(sub.plan.pricePaise) / 100 : 1200;
 
-      const messageText = `*FleetCommand VLTD Notice*\nDear ${customer.companyName || customer.primaryContactName},\nYour AIS-140 GPS device on vehicle *${vehicle?.registrationNumber || dev.imei}* expires on *${expiryStr}*. Renewal Fee: *Rs. ${renewalAmountInr}*.\nPay online or contact support at +91 11 4567 8901 to avoid telecom suspension.\n- FleetCommand India`;
+      const messageText = `*RouteGoOne VLTD Notice*\nDear ${customer.companyName || customer.primaryContactName},\nYour AIS-140 GPS device on vehicle *${vehicle?.registrationNumber || dev.imei}* expires on *${expiryStr}*. Renewal Fee: *Rs. ${renewalAmountInr}*.\nPay online or contact support at +91 11 4567 8901 to avoid telecom suspension.\n- RouteGoOne India`;
 
       // Dispatch via chosen provider or simulation
       let deliveryStatus = 'DELIVERED';

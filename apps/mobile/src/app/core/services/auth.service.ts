@@ -76,7 +76,7 @@ export class AuthService {
           localStorage.setItem('fleetcommand_user', JSON.stringify(profile));
           this.currentUser.set(profile);
           this.isAuthenticated.set(true);
-          this.toast.success('Welcome back to FleetCommand!');
+          this.toast.success('Welcome back to RouteGoOne!');
         }
       })
     );
@@ -109,7 +109,7 @@ export class AuthService {
     sessionStorage.clear();
     this.currentUser.set(null);
     this.isAuthenticated.set(false);
-    this.toast.info('Signed out of FleetCommand');
+    this.toast.info('Signed out of RouteGoOne');
     this.router.navigate(['/auth/login']);
   }
 }

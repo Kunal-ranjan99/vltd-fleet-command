@@ -31,7 +31,7 @@ import { LayoutService } from '../../core/services/layout.service';
           </div>
           <div>
             <h1 class="text-sm font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-1 font-mono">
-              FLEET<span class="text-indigo-600 dark:text-indigo-400">COMMAND</span>
+              ROUTEGO<span class="text-indigo-600 dark:text-indigo-400">ONE</span>
             </h1>
             <div class="flex items-center gap-1.5 mt-0.5">
               <span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>

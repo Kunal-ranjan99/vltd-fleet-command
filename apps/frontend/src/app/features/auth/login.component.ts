@@ -45,7 +45,7 @@ import { ThemeService } from '../../core/services/theme.service';
               </div>
               <div>
                 <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-1 font-mono">
-                  FLEET<span class="text-indigo-600 dark:text-indigo-400">COMMAND</span>
+                  ROUTEGO<span class="text-indigo-600 dark:text-indigo-400">ONE</span>
                 </h1>
                 <p class="text-[11px] text-slate-500 dark:text-slate-400 font-mono font-medium">AIS-140 OPERATIONS</p>
               </div>
@@ -228,7 +228,7 @@ export class LoginComponent {
     this.loading.set(false);
 
     if (res.success) {
-      this.toast.success('Authentication confirmed! Welcome to FleetCommand.');
+      this.toast.success('Authentication confirmed! Welcome to RouteGoOne.');
       const returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/dashboard';
       this.router.navigateByUrl(returnUrl);
     } else {

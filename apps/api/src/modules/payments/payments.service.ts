@@ -362,9 +362,9 @@ export class PaymentsService {
     }
 
     const txnRef = `TXN${Date.now().toString().slice(-8)}`;
-    const noteText = params.note || (vehicleReg ? `VLTD Renewal for ${vehicleReg}` : 'FleetCommand Telemetry Recharge');
-    const payeeVpa = 'fleetcommand@icici';
-    const payeeName = 'FleetCommand India Pvt Ltd';
+    const noteText = params.note || (vehicleReg ? `VLTD Renewal for ${vehicleReg}` : 'RouteGoOne Telemetry Recharge');
+    const payeeVpa = 'routegoone@icici';
+    const payeeName = 'RouteGoOne India Pvt Ltd';
 
     // Standard NPCI Bharat UPI String format
     const upiString = `upi://pay?pa=${payeeVpa}&pn=${encodeURIComponent(payeeName)}&tr=${txnRef}&am=${params.amountInr.toFixed(2)}&cu=INR&tn=${encodeURIComponent(noteText)}`;
@@ -416,7 +416,7 @@ export class PaymentsService {
       customer: {
         id: customer.id,
         name: customer.companyName || customer.primaryContactName,
-        email: customer.email || 'billing@fleetcommand.in',
+        email: customer.email || 'billing@routegoone.in',
         phone: customer.phone,
       },
       keyId: process.env.RAZORPAY_KEY_ID || 'rzp_test_VLTDCommand2026',
